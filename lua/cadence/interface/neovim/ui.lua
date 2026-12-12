@@ -76,7 +76,12 @@ function M.render_banner(buf, info)
     table.insert(virt_lines, { { hint, "Comment" } })
   end
 
-  if info.conflicts and #info.conflicts > 0 then
+  if info.adaptation and info.adaptation.banner_notes and #info.adaptation.banner_notes > 0 then
+    for _, note in ipairs(info.adaptation.banner_notes) do
+      local hl = note.kind == "warn" and "DiagnosticWarn" or "DiagnosticInfo"
+      table.insert(virt_lines, { { note.text, hl } })
+    end
+  elseif info.conflicts and #info.conflicts > 0 then
     local parts = {}
     for _, conflict in ipairs(info.conflicts) do
       table.insert(parts, string.format("%s (%s)", conflict.lhs, conflict.kind))

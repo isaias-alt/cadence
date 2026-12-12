@@ -1,5 +1,6 @@
 local exercise_mod = require("cadence.core.exercise")
 local evidence_mod = require("cadence.evaluation.evidence")
+local adaptation_mod = require("cadence.core.adaptation")
 
 local M = {}
 
@@ -49,6 +50,15 @@ function M.new(adapter, evaluator_mod, opts)
     local normalized = normalized_or_errors
 
     local conflicts = adapter.inspect_conflicts(normalized.relevant_keys)
+    local user_mappings = type(adapter.inspect_user_mappings) == "function"
+      and adapter.inspect_user_mappings()
+      or {}
+    local adaptation = adaptation_mod.adapt_exercise(
+      normalized,
+      { conflicts = conflicts, user_mappings = user_mappings },
+      semantic_mappings
+    )
+
     local prepared, prepare_err = adapter.prepare_exercise(normalized)
     if not prepared then
       return false, prepare_err or "failed to prepare exercise environment"
@@ -60,6 +70,7 @@ function M.new(adapter, evaluator_mod, opts)
     active = {
       exercise = normalized,
       conflicts = conflicts,
+      adaptation = adaptation,
       initial_state = initial_snapshot,
     }
     last_exercise = normalized

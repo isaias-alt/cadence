@@ -2,6 +2,7 @@ local version = require("cadence.integration.neovim.version")
 local state_observer = require("cadence.integration.neovim.state_observer")
 local input_observer_mod = require("cadence.integration.neovim.input_observer")
 local keymap_inspector = require("cadence.integration.neovim.keymap_inspector")
+local env_inspector = require("cadence.integration.neovim.env_inspector")
 
 local M = {}
 
@@ -48,6 +49,10 @@ function M.new(opts)
 
   function adapter.inspect_conflicts(relevant_keys)
     return keymap_inspector.inspect(exercise_buf, relevant_keys)
+  end
+
+  function adapter.inspect_user_mappings()
+    return env_inspector.list_user_rhs_mappings()
   end
 
   function adapter.prepare_exercise(exercise)

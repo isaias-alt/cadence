@@ -1,10 +1,12 @@
 local version = require("cadence.integration.neovim.version")
 local adapter_mod = require("cadence.integration.neovim.adapter")
 local keymap_inspector = require("cadence.integration.neovim.keymap_inspector")
+local env_inspector = require("cadence.integration.neovim.env_inspector")
 local session_mod = require("cadence.core.session")
 local registry_mod = require("cadence.core.registry")
 local progress_mod = require("cadence.core.progress")
 local configuration = require("cadence.core.configuration")
+local adaptation_mod = require("cadence.core.adaptation")
 local evaluator_mod = require("cadence.evaluation.evaluator")
 local exercise_loader = require("cadence.exercises.loader")
 local json_store = require("cadence.infrastructure.storage.json_store")
@@ -21,6 +23,7 @@ local adapter = nil
 local session = nil
 local registry = nil
 local progress = nil
+local configured_semantic_mappings = {}
 
 local function ensure_initialized()
   if initialized then
@@ -106,6 +109,7 @@ function M.setup(opts)
     normalized_semantic = sem_or_errs
   end
 
+  configured_semantic_mappings = normalized_semantic
   adapter = adapter_mod.new()
   session = session_mod.new(adapter, evaluator_mod, {
     semantic_mappings = normalized_semantic,
@@ -253,6 +257,12 @@ function M.pick(opts)
   return picker.pick(M, opts)
 end
 
+function M.inspect_environment()
+  ensure_initialized()
+  local env = env_inspector.inspect()
+  return adaptation_mod.build_environment_report(env, configured_semantic_mappings)
+end
+
 function M.status()
   if not session then
     return "idle"
@@ -314,6 +324,7 @@ function M.reset()
   session = nil
   registry = nil
   progress = nil
+  configured_semantic_mappings = {}
 end
 
 return M

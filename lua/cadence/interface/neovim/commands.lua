@@ -57,6 +57,42 @@ function M.format_progress(summary)
   return table.concat(lines, "\n")
 end
 
+function M.format_environment_report(report)
+  local lines = {
+    string.format(
+      "Cadence environment: Neovim %s | declared semantic mappings=%d | undeclared opaque conflicts=%d",
+      report.neovim_version,
+      report.declared_semantic_count,
+      report.undeclared_opaque_count
+    ),
+  }
+
+  local option_names = {}
+  for name in pairs(report.options or {}) do
+    table.insert(option_names, name)
+  end
+  table.sort(option_names)
+  local opt_parts = {}
+  for _, name in ipairs(option_names) do
+    table.insert(opt_parts, string.format("%s=%s", name, tostring(report.options[name])))
+  end
+  if #opt_parts > 0 then
+    table.insert(lines, "  Options: " .. table.concat(opt_parts, ", "))
+  end
+
+  if #report.conflicts == 0 then
+    table.insert(lines, "  Core native keys: no shadowed mappings detected.")
+  else
+    table.insert(lines, "  Shadowed core keys:")
+    for _, conflict in ipairs(report.conflicts) do
+      local extra = conflict.rhs and (" -> " .. conflict.rhs) or ""
+      table.insert(lines, string.format("    %s (%s)%s", conflict.lhs, conflict.kind, extra))
+    end
+  end
+
+  return table.concat(lines, "\n")
+end
+
 local function emit(cadence, message, level)
   if cadence.notifications_enabled() then
     vim.notify(message, level or vim.log.levels.INFO)
@@ -198,6 +234,15 @@ function M.register(cadence)
     nargs = 0,
     force = true,
     desc = "Show Cadence progress summary",
+  })
+
+  vim.api.nvim_create_user_command("CadenceInspect", function()
+    local report = cadence.inspect_environment()
+    emit(cadence, M.format_environment_report(report), vim.log.levels.INFO)
+  end, {
+    nargs = 0,
+    force = true,
+    desc = "Inspect Neovim environment and keymap conflicts for Cadence",
   })
 
   vim.api.nvim_create_user_command("CadenceList", function(opts)
