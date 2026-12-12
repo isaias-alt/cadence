@@ -1,0 +1,142 @@
+local version = require("cadence.integration.neovim.version")
+local state_observer = require("cadence.integration.neovim.state_observer")
+local input_observer_mod = require("cadence.integration.neovim.input_observer")
+local keymap_inspector = require("cadence.integration.neovim.keymap_inspector")
+
+local M = {}
+
+local SAVED_WIN_OPTIONS = {
+  "foldenable",
+  "spell",
+  "list",
+}
+
+local function snapshot_win_options(win)
+  local saved = {}
+  for _, name in ipairs(SAVED_WIN_OPTIONS) do
+    saved[name] = vim.api.nvim_get_option_value(name, { win = win })
+  end
+  return saved
+end
+
+local function restore_win_options(win, options)
+  if not options or not vim.api.nvim_win_is_valid(win) then
+    return
+  end
+  for name, value in pairs(options) do
+    pcall(vim.api.nvim_set_option_value, name, value, { win = win })
+  end
+end
+
+local function clamp_cursor(buf, cursor)
+  local line_count = vim.api.nvim_buf_line_count(buf)
+  local row = math.max(1, math.min(cursor[1], line_count))
+  local line = vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
+  local max_col = #line > 0 and (#line - 1) or 0
+  local col = math.max(0, math.min(cursor[2], max_col))
+  return { row, col }
+end
+
+function M.new(opts)
+  opts = opts or {}
+  local observer = input_observer_mod.new()
+  local saved_env = nil
+  local exercise_buf = nil
+  local exercise_win = nil
+
+  local adapter = {}
+
+  function adapter.inspect_conflicts(relevant_keys)
+    return keymap_inspector.inspect(exercise_buf, relevant_keys)
+  end
+
+  function adapter.prepare_exercise(exercise)
+    local supported, version_err = version.assert_supported()
+    if not supported then
+      return false, version_err
+    end
+
+    local win = vim.api.nvim_get_current_win()
+    local prev_buf = vim.api.nvim_get_current_buf()
+    local prev_cursor = vim.api.nvim_win_get_cursor(win)
+    local prev_win_options = snapshot_win_options(win)
+
+    saved_env = {
+      win = win,
+      prev_buf = prev_buf,
+      prev_cursor = prev_cursor,
+      win_options = prev_win_options,
+    }
+
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_set_option_value("buftype", "nofile", { buf = buf })
+    vim.api.nvim_set_option_value("bufhidden", "wipe", { buf = buf })
+    vim.api.nvim_set_option_value("swapfile", false, { buf = buf })
+    vim.api.nvim_set_option_value("modeline", false, { buf = buf })
+    vim.api.nvim_set_option_value("modifiable", true, { buf = buf })
+
+    vim.api.nvim_win_set_buf(win, buf)
+    vim.api.nvim_set_option_value("foldenable", false, { win = win })
+
+    local prev_ul = vim.api.nvim_get_option_value("undolevels", { buf = buf })
+    vim.api.nvim_set_option_value("undolevels", -1, { buf = buf })
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, exercise.initial_state.lines)
+    vim.api.nvim_set_option_value("undolevels", prev_ul, { buf = buf })
+
+    if vim.api.nvim_get_mode().mode ~= "n" then
+      vim.cmd("stopinsert")
+    end
+
+    vim.api.nvim_win_set_cursor(win, clamp_cursor(buf, exercise.initial_state.cursor))
+
+    exercise_buf = buf
+    exercise_win = win
+    return true
+  end
+
+  function adapter.capture_state()
+    return state_observer.capture(exercise_buf, exercise_win)
+  end
+
+  function adapter.start_observation()
+    if exercise_buf and vim.api.nvim_buf_is_valid(exercise_buf) then
+      observer:start(exercise_buf, {
+        ignore_cmdline_pattern = opts.ignore_cmdline_pattern or "^%s*Cadence%w*",
+      })
+    end
+  end
+
+  function adapter.stop_observation()
+    return observer:stop()
+  end
+
+  function adapter.restore_environment()
+    local env = saved_env
+    local buf = exercise_buf
+    saved_env = nil
+    exercise_buf = nil
+    exercise_win = nil
+
+    if env and vim.api.nvim_win_is_valid(env.win) then
+      if env.prev_buf and vim.api.nvim_buf_is_valid(env.prev_buf) then
+        vim.api.nvim_win_set_buf(env.win, env.prev_buf)
+        if env.prev_cursor then
+          pcall(vim.api.nvim_win_set_cursor, env.win, clamp_cursor(env.prev_buf, env.prev_cursor))
+        end
+      end
+      restore_win_options(env.win, env.win_options)
+    end
+
+    if buf and vim.api.nvim_buf_is_valid(buf) then
+      pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    end
+  end
+
+  function adapter.exercise_buf()
+    return exercise_buf
+  end
+
+  return adapter
+end
+
+return M
