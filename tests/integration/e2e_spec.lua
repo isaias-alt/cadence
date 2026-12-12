@@ -23,7 +23,7 @@ describe("cadence end-to-end", function()
   it("completes delete-word-dw via commands, excludes CadenceCheck from evidence, and restores state", function()
     cadence.reset()
     local before_maps = #vim.api.nvim_get_keymap("n")
-    local ok_setup = cadence.setup({ notify = false })
+    local ok_setup = cadence.setup({ notify = false, persist = false })
     assert.truthy(ok_setup)
     assert.equal(#vim.api.nvim_get_keymap("n"), before_maps)
 
@@ -51,7 +51,7 @@ describe("cadence end-to-end", function()
 
   it("marks character-by-character deletion on dw exercise as partially_successful", function()
     cadence.reset()
-    cadence.setup({ notify = false })
+    cadence.setup({ notify = false, persist = false })
     setup_user_buffer()
 
     assert.truthy(cadence.start("delete-word-dw"))
@@ -67,7 +67,7 @@ describe("cadence end-to-end", function()
 
   it("marks opaque Lua callback solution as inconclusive without touching user keymaps", function()
     cadence.reset()
-    cadence.setup({ notify = false })
+    cadence.setup({ notify = false, persist = false })
     setup_user_buffer()
 
     vim.keymap.set("n", ",z", function()
@@ -96,7 +96,7 @@ describe("cadence end-to-end", function()
 
   it("accepts user RHS mapping expanding to dw without modifying it", function()
     cadence.reset()
-    cadence.setup({ notify = false })
+    cadence.setup({ notify = false, persist = false })
     setup_user_buffer()
 
     vim.keymap.set("n", ",d", "dw", { remap = false })
@@ -114,7 +114,7 @@ describe("cadence end-to-end", function()
 
   it("completes change-inner-word-ciw and nav-word-forward exercises", function()
     cadence.reset()
-    cadence.setup({ notify = false })
+    cadence.setup({ notify = false, persist = false })
     setup_user_buffer()
 
     assert.truthy(cadence.start("change-inner-word-ciw"))
@@ -134,7 +134,7 @@ describe("cadence end-to-end", function()
 
   it("returns unsuccessful when final state is wrong even if expected operation ran", function()
     cadence.reset()
-    cadence.setup({ notify = false })
+    cadence.setup({ notify = false, persist = false })
     setup_user_buffer()
 
     assert.truthy(cadence.start("delete-word-dw"))
@@ -149,7 +149,7 @@ describe("cadence end-to-end", function()
 
   it("cancels cleanly via command and supports custom declarative exercise definitions", function()
     cadence.reset()
-    cadence.setup({ notify = false })
+    cadence.setup({ notify = false, persist = false })
     local win, orig_buf = setup_user_buffer()
 
     feed(":CadenceStart nav-word-forward<CR>")

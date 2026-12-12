@@ -21,7 +21,7 @@ end
 describe("Stage 1 curriculum exercises E2E", function()
   it("evaluates count navigation 3j and rejects 3 separate j presses on nav-count-3j", function()
     cadence.reset()
-    cadence.setup({ notify = false, ui = false })
+    cadence.setup({ notify = false, ui = false, persist = false })
     setup_user_buffer()
 
     assert.truthy(cadence.start("nav-count-3j"))
@@ -40,7 +40,7 @@ describe("Stage 1 curriculum exercises E2E", function()
 
   it("evaluates line navigation, operators, text objects, and combined exercise", function()
     cadence.reset()
-    cadence.setup({ notify = false, ui = false })
+    cadence.setup({ notify = false, ui = false, persist = false })
     setup_user_buffer()
 
     assert.truthy(cadence.start("nav-line-first-nonblank"))
@@ -118,6 +118,7 @@ return {
     local ok_setup = cadence.setup({
       notify = false,
       ui = false,
+      persist = false,
       exercise_files = { custom_path },
     })
     os.remove(custom_path)

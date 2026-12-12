@@ -23,7 +23,7 @@ end
 describe("interface.neovim.ui and retry", function()
   it("renders persistent virtual banner above line 1 without altering buffer content or evidence", function()
     cadence.reset()
-    cadence.setup({ notify = false, ui = true })
+    cadence.setup({ notify = false, ui = true, persist = false })
     setup_user_buffer()
 
     assert.truthy(cadence.start("delete-word-dw"))
@@ -47,7 +47,7 @@ describe("interface.neovim.ui and retry", function()
 
   it("shows a non-focus-stealing result float and closes it on dismiss or next start", function()
     cadence.reset()
-    cadence.setup({ notify = false, ui = true })
+    cadence.setup({ notify = false, ui = true, persist = false })
     local win, orig_buf = setup_user_buffer()
 
     assert.truthy(cadence.start("delete-word-dw"))
@@ -69,7 +69,7 @@ describe("interface.neovim.ui and retry", function()
 
   it("supports :CadenceRetry both mid-exercise and after completion", function()
     cadence.reset()
-    cadence.setup({ notify = false, ui = true })
+    cadence.setup({ notify = false, ui = true, persist = false })
     setup_user_buffer()
 
     assert.truthy(cadence.start("delete-word-dw"))

@@ -34,6 +34,27 @@ function M.format_exercise_start(info)
   return table.concat(lines, "\n")
 end
 
+function M.format_progress(summary)
+  local lines = {
+    string.format(
+      "Cadence progress: %d attempts | %d/%d exercises completed",
+      summary.total_attempts,
+      summary.exercises_completed,
+      summary.exercises_attempted
+    ),
+  }
+  for _, entry in ipairs(summary.skills or {}) do
+    table.insert(
+      lines,
+      string.format("  %s: %s (%d/%d clean)", entry.skill, entry.state, entry.clean_successes, entry.attempts)
+    )
+  end
+  if summary.weak_areas and #summary.weak_areas > 0 then
+    table.insert(lines, "  Needs review: " .. table.concat(summary.weak_areas, ", "))
+  end
+  return table.concat(lines, "\n")
+end
+
 local function emit(cadence, message, level)
   if cadence.notifications_enabled() then
     vim.notify(message, level or vim.log.levels.INFO)
@@ -123,6 +144,15 @@ function M.register(cadence)
     nargs = 0,
     force = true,
     desc = "Start the next Cadence exercise",
+  })
+
+  vim.api.nvim_create_user_command("CadenceProgress", function()
+    local summary = cadence.progress()
+    emit(cadence, M.format_progress(summary), vim.log.levels.INFO)
+  end, {
+    nargs = 0,
+    force = true,
+    desc = "Show Cadence progress summary",
   })
 
   vim.api.nvim_create_user_command("CadenceList", function(opts)

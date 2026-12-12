@@ -2,8 +2,10 @@ local version = require("cadence.integration.neovim.version")
 local adapter_mod = require("cadence.integration.neovim.adapter")
 local session_mod = require("cadence.core.session")
 local registry_mod = require("cadence.core.registry")
+local progress_mod = require("cadence.core.progress")
 local evaluator_mod = require("cadence.evaluation.evaluator")
 local exercise_loader = require("cadence.exercises.loader")
+local json_store = require("cadence.infrastructure.storage.json_store")
 local commands = require("cadence.interface.neovim.commands")
 local ui = require("cadence.interface.neovim.ui")
 
@@ -15,6 +17,7 @@ local ui_enabled = true
 local adapter = nil
 local session = nil
 local registry = nil
+local progress = nil
 
 local function ensure_initialized()
   if initialized then
@@ -77,6 +80,12 @@ function M.setup(opts)
 
   adapter = adapter_mod.new()
   session = session_mod.new(adapter, evaluator_mod)
+
+  local store = nil
+  if opts.persist ~= false then
+    store = json_store.new({ path = opts.storage_path })
+  end
+  progress = progress_mod.new(store)
   initialized = true
 
   if opts.register_commands ~= false then
@@ -168,9 +177,16 @@ function M.check()
   if not session then
     return false, "no active exercise session"
   end
+  local active = session:current()
+  local active_exercise = active and active.exercise or nil
   local ok, result_or_err = session:check()
-  if ok and ui_enabled then
-    ui.show_result(result_or_err)
+  if ok then
+    if progress and active_exercise then
+      progress:record_attempt(active_exercise, result_or_err)
+    end
+    if ui_enabled then
+      ui.show_result(result_or_err)
+    end
   end
   return ok, result_or_err
 end
@@ -213,6 +229,16 @@ function M.last_result()
   return session:last_result()
 end
 
+function M.progress()
+  ensure_initialized()
+  return progress:summary()
+end
+
+function M.attempts(exercise_id)
+  ensure_initialized()
+  return progress:attempts(exercise_id)
+end
+
 function M.reset()
   if session and session:status() == "active" then
     session:cancel()
@@ -224,6 +250,7 @@ function M.reset()
   adapter = nil
   session = nil
   registry = nil
+  progress = nil
 end
 
 return M
