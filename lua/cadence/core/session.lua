@@ -1,0 +1,104 @@
+local exercise_mod = require("cadence.core.exercise")
+local evidence_mod = require("cadence.evaluation.evidence")
+
+local M = {}
+
+function M.new(adapter, evaluator_mod)
+  if type(adapter) ~= "table" then
+    error("session requires an adapter", 2)
+  end
+  if type(evaluator_mod) ~= "table" then
+    error("session requires an evaluator", 2)
+  end
+
+  local state = "idle"
+  local active = nil
+  local last_result = nil
+
+  local session = {}
+
+  function session:status()
+    return state
+  end
+
+  function session:current()
+    return active
+  end
+
+  function session:last_result()
+    return last_result
+  end
+
+  function session:start(definition)
+    if state == "active" then
+      return false, "an exercise session is already active"
+    end
+
+    local valid, normalized_or_errors = exercise_mod.validate(definition)
+    if not valid then
+      return false, table.concat(normalized_or_errors, "; ")
+    end
+    local normalized = normalized_or_errors
+
+    local conflicts = adapter.inspect_conflicts(normalized.relevant_keys)
+    local prepared, prepare_err = adapter.prepare_exercise(normalized)
+    if not prepared then
+      return false, prepare_err or "failed to prepare exercise environment"
+    end
+
+    local initial_snapshot = adapter.capture_state()
+    adapter.start_observation()
+
+    active = {
+      exercise = normalized,
+      conflicts = conflicts,
+      initial_state = initial_snapshot,
+    }
+    state = "active"
+
+    return true, active
+  end
+
+  function session:check()
+    if state ~= "active" or not active then
+      return false, "no active exercise session"
+    end
+
+    local current_session = active
+    local raw_events = adapter.stop_observation()
+    local final_snapshot = adapter.capture_state()
+    adapter.restore_environment()
+
+    local summary = evidence_mod.analyze(raw_events, current_session.conflicts)
+    local result = evaluator_mod.evaluate(
+      current_session.exercise,
+      current_session.initial_state,
+      final_snapshot,
+      summary
+    )
+
+    active = nil
+    state = "finished"
+    last_result = result
+
+    return true, result
+  end
+
+  function session:cancel()
+    if state ~= "active" or not active then
+      return false, "no active exercise session"
+    end
+
+    adapter.stop_observation()
+    adapter.restore_environment()
+
+    active = nil
+    state = "cancelled"
+
+    return true
+  end
+
+  return session
+end
+
+return M

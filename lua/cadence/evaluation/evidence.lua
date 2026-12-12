@@ -1,0 +1,396 @@
+local M = {}
+
+local CONFIDENCE_RANK = {
+  high = 3,
+  medium = 2,
+  low = 1,
+}
+
+local SINGLE_MOTIONS = {
+  h = true,
+  j = true,
+  k = true,
+  l = true,
+  w = true,
+  W = true,
+  b = true,
+  B = true,
+  e = true,
+  E = true,
+  ["0"] = true,
+  ["^"] = true,
+  ["$"] = true,
+  G = true,
+  ["{"] = true,
+  ["}"] = true,
+  [";"] = true,
+  [","] = true,
+  n = true,
+  N = true,
+  ["*"] = true,
+  ["#"] = true,
+  H = true,
+  M = true,
+  L = true,
+  ["<C-d>"] = true,
+  ["<C-u>"] = true,
+  ["<C-f>"] = true,
+  ["<C-b>"] = true,
+}
+
+local TWO_KEY_MOTION_PREFIXES = {
+  g = true,
+  f = true,
+  F = true,
+  t = true,
+  T = true,
+}
+
+local G_MOTIONS = {
+  g = true,
+  e = true,
+  E = true,
+  ["_"] = true,
+  ["0"] = true,
+  ["^"] = true,
+  ["$"] = true,
+  j = true,
+  k = true,
+  ["*"] = true,
+  ["#"] = true,
+}
+
+local VISUAL_MODES = {
+  v = true,
+  V = true,
+  ["\22"] = true,
+}
+
+local function is_operator_pending_mode(mode)
+  return type(mode) == "string" and mode:sub(1, 2) == "no"
+end
+
+local function is_opaque_key(key)
+  if type(key) ~= "string" then
+    return false
+  end
+  if key:sub(1, 3) == "<t_" or key:sub(1, 4) == "<80>" or key:find("Lua", 1, true) then
+    return true
+  end
+  return false
+end
+
+local function strip_leading_counts(keys)
+  local start_index = 1
+  while start_index <= #keys do
+    local k = keys[start_index]
+    if start_index == 1 and k:match("^[1-9]$") then
+      start_index = start_index + 1
+    elseif start_index > 1 and k:match("^[0-9]$") then
+      start_index = start_index + 1
+    else
+      break
+    end
+  end
+  local result = {}
+  for i = start_index, #keys do
+    table.insert(result, keys[i])
+  end
+  return result
+end
+
+local function extract_text_object(keys)
+  local filtered = strip_leading_counts(keys)
+  if #filtered == 2 and (filtered[1] == "i" or filtered[1] == "a") then
+    return filtered[1] .. filtered[2]
+  end
+  return nil
+end
+
+local function copy_conflicts(conflicts)
+  local copied = {}
+  if type(conflicts) ~= "table" then
+    return copied
+  end
+  for i = 1, #conflicts do
+    local item = conflicts[i]
+    local clone = {}
+    for k, v in pairs(item) do
+      clone[k] = v
+    end
+    copied[i] = clone
+  end
+  return copied
+end
+
+function M.analyze(raw_events, conflicts)
+  local events = raw_events or {}
+  local conflict_list = copy_conflicts(conflicts)
+
+  local operations = {}
+  local confidence = "high"
+  local reason_set = {}
+  local confidence_reasons = {}
+
+  local stats = {
+    key_events = 0,
+    buffer_mutations = 0,
+    undo_count = 0,
+    external_mutations = 0,
+    opaque_callbacks = 0,
+    inferred_operations = 0,
+    left_exercise_buf = false,
+  }
+
+  local function degrade_confidence(level, reason)
+    if CONFIDENCE_RANK[level] < CONFIDENCE_RANK[confidence] then
+      confidence = level
+    end
+    if reason and not reason_set[reason] then
+      reason_set[reason] = true
+      table.insert(confidence_reasons, reason)
+    end
+  end
+
+  for _, conflict in ipairs(conflict_list) do
+    if conflict.kind == "opaque_lua_callback" then
+      degrade_confidence("low", "opaque_keymap_conflict")
+    elseif conflict.kind == "rhs_map" or conflict.kind == "expr_map" then
+      degrade_confidence("medium", "mapped_rhs_conflict")
+    end
+  end
+
+  local pending_op = nil
+  local pending_visual = nil
+  local pending_motion_prefix = nil
+  local expecting_register = false
+  local blackhole_pending = false
+  local dot_active = false
+  local active_mapping_typed = nil
+  local input_credit = false
+  local opaque_active = false
+  local last_attributed_tick = nil
+
+  local function finalize_pending_op(next_mode)
+    if not pending_op then
+      return
+    end
+    local op = pending_op
+    pending_op = nil
+
+    if op.aborted or #op.keys == 0 then
+      return
+    end
+    if not op.saw_yank and not op.saw_bytes and next_mode ~= "i" then
+      return
+    end
+
+    local certainty = "direct"
+    if op.had_blackhole and not op.saw_yank then
+      certainty = "inferred"
+      stats.inferred_operations = stats.inferred_operations + 1
+      degrade_confidence("medium", "blackhole_operator_inferred")
+    elseif op.via_dot then
+      certainty = "inferred"
+      stats.inferred_operations = stats.inferred_operations + 1
+      degrade_confidence("medium", "dot_repeat_inferred")
+    end
+
+    local text_object = extract_text_object(op.keys)
+    if text_object then
+      table.insert(operations, {
+        kind = "operator_text_object",
+        operator = op.operator,
+        text_object = text_object,
+        certainty = certainty,
+        via_mapping = op.via_mapping,
+        via_dot = op.via_dot,
+        via_macro = op.via_macro,
+      })
+    else
+      local motion_keys = strip_leading_counts(op.keys)
+      table.insert(operations, {
+        kind = "operator_motion",
+        operator = op.operator,
+        motion = table.concat(motion_keys),
+        certainty = certainty,
+        via_mapping = op.via_mapping,
+        via_dot = op.via_dot,
+        via_macro = op.via_macro,
+      })
+    end
+  end
+
+  for _, ev in ipairs(events) do
+    if ev.kind == "focus_change" then
+      if ev.in_exercise_buf == false then
+        stats.left_exercise_buf = true
+      end
+    elseif ev.kind == "undo_change" then
+      if ev.to_seq < ev.from_seq then
+        stats.undo_count = stats.undo_count + 1
+        table.insert(operations, {
+          kind = "undo",
+          certainty = "direct",
+        })
+      end
+    elseif ev.kind == "cmdline_leave" then
+      if ev.in_exercise_buf ~= false and ev.abort == false then
+        input_credit = true
+        opaque_active = false
+        if ev.cmdtype == ":" then
+          table.insert(operations, {
+            kind = "ex_command",
+            cmdline = ev.cmdline,
+            certainty = "direct",
+          })
+        end
+      end
+    elseif ev.kind == "mode_changed" then
+      if ev.in_exercise_buf ~= false then
+        if is_operator_pending_mode(ev.to) then
+          pending_motion_prefix = nil
+          pending_op = {
+            operator = ev.operator,
+            keys = {},
+            had_blackhole = blackhole_pending,
+            via_dot = dot_active,
+            via_macro = nil,
+            via_mapping = active_mapping_typed,
+            saw_yank = false,
+            saw_bytes = false,
+            aborted = false,
+          }
+          blackhole_pending = false
+        elseif is_operator_pending_mode(ev.from) and not is_operator_pending_mode(ev.to) then
+          finalize_pending_op(ev.to)
+        end
+
+        if VISUAL_MODES[ev.to] then
+          pending_motion_prefix = nil
+          pending_visual = { mode = ev.to, keys = {} }
+        elseif VISUAL_MODES[ev.from] and not VISUAL_MODES[ev.to] then
+          pending_visual = nil
+        end
+      end
+    elseif ev.kind == "text_yank" then
+      if ev.in_exercise_buf ~= false then
+        if pending_op then
+          pending_op.saw_yank = true
+        elseif ev.visual and pending_visual then
+          local visual_keys = {}
+          for i = 1, #pending_visual.keys - 1 do
+            visual_keys[i] = pending_visual.keys[i]
+          end
+          table.insert(operations, {
+            kind = "visual_operator",
+            operator = ev.operator,
+            text_object = extract_text_object(visual_keys),
+            certainty = "direct",
+          })
+        end
+      end
+    elseif ev.kind == "buffer_bytes" then
+      stats.buffer_mutations = stats.buffer_mutations + 1
+      if pending_op then
+        pending_op.saw_bytes = true
+      end
+      if opaque_active then
+        degrade_confidence("low", "opaque_lua_callback")
+      elseif input_credit or ev.in_ex_cmd or (last_attributed_tick ~= nil and ev.tick == last_attributed_tick) then
+        last_attributed_tick = ev.tick
+        input_credit = false
+      else
+        stats.external_mutations = stats.external_mutations + 1
+        degrade_confidence("low", "external_buffer_mutation")
+        table.insert(operations, {
+          kind = "external_mutation",
+          certainty = "opaque",
+          tick = ev.tick,
+        })
+      end
+    elseif ev.kind == "on_key" and ev.in_exercise_buf ~= false then
+      stats.key_events = stats.key_events + 1
+
+      if is_opaque_key(ev.key) then
+        stats.opaque_callbacks = stats.opaque_callbacks + 1
+        opaque_active = true
+        input_credit = false
+        pending_motion_prefix = nil
+        degrade_confidence("low", "opaque_lua_callback")
+        table.insert(operations, {
+          kind = "opaque_callback",
+          typed = ev.typed,
+          certainty = "opaque",
+        })
+      else
+        input_credit = true
+        opaque_active = false
+
+        local has_typed = not ev.typed_empty and ev.typed ~= nil and ev.typed ~= ""
+        if has_typed then
+          dot_active = ev.mode == "n" and ev.typed == "." and ev.key == "."
+          if ev.mode ~= "i" and ev.mode ~= "c" and ev.typed ~= ev.key then
+            active_mapping_typed = ev.typed
+          else
+            active_mapping_typed = nil
+          end
+        end
+
+        if pending_op and ev.exec ~= nil and ev.exec ~= "" then
+          pending_op.via_macro = ev.exec
+        end
+
+        if is_operator_pending_mode(ev.mode) and pending_op then
+          if ev.key == "<Esc>" or ev.key == "<C-c>" then
+            pending_op.aborted = true
+          else
+            table.insert(pending_op.keys, ev.key)
+          end
+        elseif VISUAL_MODES[ev.mode] and pending_visual then
+          table.insert(pending_visual.keys, ev.key)
+        elseif ev.mode == "n" then
+          if expecting_register then
+            expecting_register = false
+            blackhole_pending = ev.key == "_"
+          elseif ev.key == '"' then
+            expecting_register = true
+            pending_motion_prefix = nil
+          elseif pending_motion_prefix then
+            local prefix = pending_motion_prefix
+            pending_motion_prefix = nil
+            if ev.key ~= "<Esc>" and ev.key ~= "<C-c>" then
+              if prefix ~= "g" or G_MOTIONS[ev.key] then
+                table.insert(operations, {
+                  kind = "motion",
+                  key = prefix .. ev.key,
+                  certainty = dot_active and "inferred" or "direct",
+                  via_mapping = active_mapping_typed,
+                })
+              end
+            end
+          elseif TWO_KEY_MOTION_PREFIXES[ev.key] then
+            pending_motion_prefix = ev.key
+          elseif SINGLE_MOTIONS[ev.key] then
+            table.insert(operations, {
+              kind = "motion",
+              key = ev.key,
+              certainty = dot_active and "inferred" or "direct",
+              via_mapping = active_mapping_typed,
+            })
+          end
+        end
+      end
+    end
+  end
+
+  return {
+    operations = operations,
+    stats = stats,
+    conflicts = conflict_list,
+    confidence = confidence,
+    confidence_reasons = confidence_reasons,
+  }
+end
+
+return M

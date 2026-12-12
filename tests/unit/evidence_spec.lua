@@ -1,0 +1,159 @@
+local runner = ...
+local describe = runner.describe
+local it = runner.it
+local assert = runner.assert
+
+local evidence = require("cadence.evaluation.evidence")
+
+describe("evaluation.evidence", function()
+  it("attributes native dw with high confidence", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "d", typed = "d", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "no", operator = "d", in_exercise_buf = true },
+      { kind = "on_key", key = "w", typed = "w", typed_empty = false, mode = "no", exec = "", in_exercise_buf = true },
+      { kind = "text_yank", operator = "d", regname = "", regtype = "v", visual = false, in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 2, start_row = 0, start_col = 0, old_end_row = 0, old_end_col = 6, new_end_row = 0, new_end_col = 0 },
+      { kind = "mode_changed", from = "no", to = "n", operator = "d", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    assert.equal(#summary.operations, 1)
+    assert.equal(summary.operations[1].kind, "operator_motion")
+    assert.equal(summary.operations[1].operator, "d")
+    assert.equal(summary.operations[1].motion, "w")
+    assert.equal(summary.operations[1].certainty, "direct")
+  end)
+
+  it("attributes ciw as operator_text_object with high confidence", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "c", typed = "c", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "no", operator = "c", in_exercise_buf = true },
+      { kind = "on_key", key = "i", typed = "i", typed_empty = false, mode = "no", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "w", typed = "w", typed_empty = false, mode = "no", exec = "", in_exercise_buf = true },
+      { kind = "text_yank", operator = "c", regname = "", regtype = "v", visual = false, in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 4, start_row = 0, start_col = 6, old_end_row = 0, old_end_col = 4, new_end_row = 0, new_end_col = 0 },
+      { kind = "mode_changed", from = "no", to = "i", operator = "c", in_exercise_buf = true },
+      { kind = "on_key", key = "x", typed = "x", typed_empty = false, mode = "i", exec = "", in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 5, start_row = 0, start_col = 6, old_end_row = 0, old_end_col = 0, new_end_row = 0, new_end_col = 1 },
+      { kind = "on_key", key = "<Esc>", typed = "<Esc>", typed_empty = false, mode = "i", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "i", to = "n", operator = "c", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    assert.equal(summary.operations[1].kind, "operator_text_object")
+    assert.equal(summary.operations[1].operator, "c")
+    assert.equal(summary.operations[1].text_object, "iw")
+  end)
+
+  it("attributes black-hole delete as inferred and degrades confidence to medium", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = '"', typed = '"', typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "_", typed = "_", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "d", typed = "d", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "no", operator = "d", in_exercise_buf = true },
+      { kind = "on_key", key = "w", typed = "w", typed_empty = false, mode = "no", exec = "", in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 9, start_row = 0, start_col = 0, old_end_row = 0, old_end_col = 6, new_end_row = 0, new_end_col = 0 },
+      { kind = "mode_changed", from = "no", to = "n", operator = "d", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "medium")
+    assert.equal(summary.operations[1].kind, "operator_motion")
+    assert.equal(summary.operations[1].certainty, "inferred")
+  end)
+
+  it("drops confidence to low on opaque Lua callback affecting buffer", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "<t_<fd>g>", typed = ",x", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 3, start_row = 0, start_col = 0, old_end_row = 1, old_end_col = 0, new_end_row = 1, new_end_col = 0 },
+    }, {})
+
+    assert.equal(summary.confidence, "low")
+    assert.equal(summary.stats.opaque_callbacks, 1)
+    assert.equal(summary.operations[1].kind, "opaque_callback")
+    assert.equal(summary.operations[1].certainty, "opaque")
+  end)
+
+  it("drops confidence to low on unattributed external API buffer mutation", function()
+    local summary = evidence.analyze({
+      { kind = "buffer_bytes", tick = 7, start_row = 0, start_col = 0, old_end_row = 1, old_end_col = 0, new_end_row = 1, new_end_col = 0 },
+    }, {})
+
+    assert.equal(summary.confidence, "low")
+    assert.equal(summary.stats.external_mutations, 1)
+    assert.equal(summary.operations[1].kind, "external_mutation")
+  end)
+
+  it("captures normal motion and ignores aborted operator sequences", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "d", typed = "d", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "no", operator = "d", in_exercise_buf = true },
+      { kind = "on_key", key = "<Esc>", typed = "<Esc>", typed_empty = false, mode = "no", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "no", to = "n", operator = "d", in_exercise_buf = true },
+      { kind = "on_key", key = "w", typed = "w", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    assert.equal(#summary.operations, 1)
+    assert.equal(summary.operations[1].kind, "motion")
+    assert.equal(summary.operations[1].key, "w")
+  end)
+
+  it("drops confidence to low when a relevant key is shadowed by an opaque Lua callback", function()
+    local summary = evidence.analyze({}, {
+      { mode = "n", lhs = "w", kind = "opaque_lua_callback" },
+    })
+
+    assert.equal(summary.confidence, "low")
+  end)
+
+  it("attributes RHS mapping expansion, dot-repeat, visual operator, and Ex command", function()
+    local rhs_summary = evidence.analyze({
+      { kind = "on_key", key = "d", typed = ",d", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "no", operator = "d", in_exercise_buf = true },
+      { kind = "on_key", key = "w", typed = "", typed_empty = true, mode = "no", exec = "", in_exercise_buf = true },
+      { kind = "text_yank", operator = "d", regname = "", regtype = "v", visual = false, in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 2, start_row = 0, start_col = 0, old_end_row = 0, old_end_col = 6, new_end_row = 0, new_end_col = 0 },
+      { kind = "mode_changed", from = "no", to = "n", operator = "d", in_exercise_buf = true },
+    }, {})
+    assert.equal(rhs_summary.confidence, "high")
+    assert.equal(rhs_summary.operations[1].kind, "operator_motion")
+    assert.equal(rhs_summary.operations[1].via_mapping, ",d")
+
+    local dot_summary = evidence.analyze({
+      { kind = "on_key", key = ".", typed = ".", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "d", typed = "", typed_empty = true, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "no", operator = "d", in_exercise_buf = true },
+      { kind = "on_key", key = "w", typed = "", typed_empty = true, mode = "no", exec = "", in_exercise_buf = true },
+      { kind = "text_yank", operator = "d", regname = "", regtype = "v", visual = false, in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 3, start_row = 0, start_col = 0, old_end_row = 0, old_end_col = 5, new_end_row = 0, new_end_col = 0 },
+      { kind = "mode_changed", from = "no", to = "n", operator = "d", in_exercise_buf = true },
+    }, {})
+    assert.equal(dot_summary.confidence, "medium")
+    assert.equal(dot_summary.operations[1].certainty, "inferred")
+    assert.equal(dot_summary.operations[1].via_dot, true)
+
+    local visual_summary = evidence.analyze({
+      { kind = "on_key", key = "v", typed = "v", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "v", operator = "", in_exercise_buf = true },
+      { kind = "on_key", key = "i", typed = "i", typed_empty = false, mode = "v", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "w", typed = "w", typed_empty = false, mode = "v", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "d", typed = "d", typed_empty = false, mode = "v", exec = "", in_exercise_buf = true },
+      { kind = "text_yank", operator = "d", regname = "", regtype = "v", visual = true, in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 4, start_row = 0, start_col = 6, old_end_row = 0, old_end_col = 4, new_end_row = 0, new_end_col = 0 },
+      { kind = "mode_changed", from = "v", to = "n", operator = "d", in_exercise_buf = true },
+    }, {})
+    assert.equal(visual_summary.operations[1].kind, "visual_operator")
+    assert.equal(visual_summary.operations[1].operator, "d")
+    assert.equal(visual_summary.operations[1].text_object, "iw")
+
+    local ex_summary = evidence.analyze({
+      { kind = "cmdline_leave", cmdtype = ":", cmdline = "s/beta/BETA/", abort = false, in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 5, in_ex_cmd = true, start_row = 0, start_col = 6, old_end_row = 0, old_end_col = 4, new_end_row = 0, new_end_col = 4 },
+      { kind = "buffer_bytes", tick = 6, in_ex_cmd = true, start_row = 1, start_col = 0, old_end_row = 0, old_end_col = 4, new_end_row = 0, new_end_col = 4 },
+    }, {})
+    assert.equal(ex_summary.confidence, "high")
+    assert.equal(ex_summary.stats.external_mutations, 0)
+    assert.equal(ex_summary.operations[1].kind, "ex_command")
+    assert.equal(ex_summary.operations[1].cmdline, "s/beta/BETA/")
+  end)
+end)

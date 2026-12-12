@@ -1,0 +1,243 @@
+local M = {}
+
+local VALID_EVALUATION_MODES = {
+  outcome = true,
+  skill = true,
+}
+
+local VALID_OPERATION_KINDS = {
+  motion = true,
+  operator_motion = true,
+  operator_text_object = true,
+  visual_operator = true,
+  ex_command = true,
+}
+
+local function copy_array(items)
+  local result = {}
+  for i = 1, #items do
+    result[i] = items[i]
+  end
+  return result
+end
+
+local function is_non_empty_string(value)
+  return type(value) == "string" and value ~= ""
+end
+
+local function is_string_array(value, allow_empty)
+  if type(value) ~= "table" then
+    return false
+  end
+  if not allow_empty and #value == 0 then
+    return false
+  end
+  for i = 1, #value do
+    if type(value[i]) ~= "string" then
+      return false
+    end
+  end
+  return true
+end
+
+local function validate_cursor(cursor, line_count, label, errors)
+  if type(cursor) ~= "table" or #cursor ~= 2 then
+    table.insert(errors, label .. " must be a {row, col} tuple")
+    return
+  end
+  local row = cursor[1]
+  local col = cursor[2]
+  if type(row) ~= "number" or math.floor(row) ~= row or row < 1 then
+    table.insert(errors, label .. " row must be an integer >= 1")
+  elseif line_count and row > line_count then
+    table.insert(errors, label .. " row exceeds line count")
+  end
+  if type(col) ~= "number" or math.floor(col) ~= col or col < 0 then
+    table.insert(errors, label .. " col must be an integer >= 0")
+  end
+end
+
+local function validate_expected_operation(spec, index, errors)
+  if type(spec) ~= "table" then
+    table.insert(errors, "expected_operations[" .. index .. "] must be a table")
+    return
+  end
+  if not VALID_OPERATION_KINDS[spec.kind] then
+    table.insert(errors, "expected_operations[" .. index .. "] has unsupported kind")
+    return
+  end
+  if spec.kind == "motion" then
+    if not is_non_empty_string(spec.key) then
+      table.insert(errors, "expected_operations[" .. index .. "] motion requires non-empty key")
+    end
+  elseif spec.kind == "operator_motion" then
+    if not is_non_empty_string(spec.operator) or not is_non_empty_string(spec.motion) then
+      table.insert(errors, "expected_operations[" .. index .. "] operator_motion requires operator and motion")
+    end
+  elseif spec.kind == "operator_text_object" then
+    if not is_non_empty_string(spec.operator) or not is_non_empty_string(spec.text_object) then
+      table.insert(errors, "expected_operations[" .. index .. "] operator_text_object requires operator and text_object")
+    end
+  elseif spec.kind == "visual_operator" then
+    if not is_non_empty_string(spec.operator) then
+      table.insert(errors, "expected_operations[" .. index .. "] visual_operator requires operator")
+    end
+  elseif spec.kind == "ex_command" then
+    if not is_non_empty_string(spec.pattern) then
+      table.insert(errors, "expected_operations[" .. index .. "] ex_command requires pattern")
+    end
+  end
+end
+
+local function validate_relevant_keys(relevant_keys, errors)
+  if relevant_keys == nil then
+    return {}
+  end
+  if type(relevant_keys) ~= "table" then
+    table.insert(errors, "relevant_keys must be a list")
+    return {}
+  end
+  local normalized = {}
+  for i = 1, #relevant_keys do
+    local entry = relevant_keys[i]
+    if type(entry) ~= "table" or not is_non_empty_string(entry.mode) or not is_non_empty_string(entry.lhs) then
+      table.insert(errors, "relevant_keys[" .. i .. "] requires mode and lhs")
+    else
+      table.insert(normalized, { mode = entry.mode, lhs = entry.lhs })
+    end
+  end
+  return normalized
+end
+
+local function copy_operations(operations)
+  local copied = {}
+  for i = 1, #operations do
+    local op = operations[i]
+    local clone = {}
+    for k, v in pairs(op) do
+      clone[k] = v
+    end
+    copied[i] = clone
+  end
+  return copied
+end
+
+function M.validate(definition)
+  if type(definition) ~= "table" then
+    return false, { "exercise definition must be a table" }
+  end
+
+  local errors = {}
+
+  if not is_non_empty_string(definition.id) then
+    table.insert(errors, "id must be a non-empty string")
+  end
+  if not is_non_empty_string(definition.title) then
+    table.insert(errors, "title must be a non-empty string")
+  end
+  if definition.description ~= nil and type(definition.description) ~= "string" then
+    table.insert(errors, "description must be a string")
+  end
+
+  local evaluation_mode = definition.evaluation_mode or "outcome"
+  if not VALID_EVALUATION_MODES[evaluation_mode] then
+    table.insert(errors, "evaluation_mode must be 'outcome' or 'skill'")
+  end
+
+  local initial = definition.initial_state
+  local initial_lines = nil
+  local initial_cursor = { 1, 0 }
+  local initial_mode = "n"
+  if type(initial) ~= "table" then
+    table.insert(errors, "initial_state must be a table")
+  else
+    if not is_string_array(initial.lines, false) then
+      table.insert(errors, "initial_state.lines must be a non-empty string array")
+    else
+      initial_lines = copy_array(initial.lines)
+    end
+    if initial.cursor ~= nil then
+      validate_cursor(initial.cursor, initial_lines and #initial_lines or nil, "initial_state.cursor", errors)
+      if type(initial.cursor) == "table" and #initial.cursor == 2 then
+        initial_cursor = { initial.cursor[1], initial.cursor[2] }
+      end
+    end
+    if initial.mode ~= nil then
+      if not is_non_empty_string(initial.mode) then
+        table.insert(errors, "initial_state.mode must be a non-empty string")
+      else
+        initial_mode = initial.mode
+      end
+    end
+  end
+
+  local target = definition.target_state
+  local target_lines = nil
+  local target_cursor = nil
+  local target_mode = "n"
+  if type(target) ~= "table" then
+    table.insert(errors, "target_state must be a table")
+  else
+    if not is_string_array(target.lines, false) then
+      table.insert(errors, "target_state.lines must be a non-empty string array")
+    else
+      target_lines = copy_array(target.lines)
+    end
+    if target.cursor ~= nil then
+      validate_cursor(target.cursor, target_lines and #target_lines or nil, "target_state.cursor", errors)
+      if type(target.cursor) == "table" and #target.cursor == 2 then
+        target_cursor = { target.cursor[1], target.cursor[2] }
+      end
+    end
+    if target.mode ~= nil then
+      if not is_non_empty_string(target.mode) then
+        table.insert(errors, "target_state.mode must be a non-empty string")
+      else
+        target_mode = target.mode
+      end
+    end
+  end
+
+  local expected_operations = {}
+  if definition.expected_operations ~= nil then
+    if type(definition.expected_operations) ~= "table" then
+      table.insert(errors, "expected_operations must be a list")
+    else
+      for i = 1, #definition.expected_operations do
+        validate_expected_operation(definition.expected_operations[i], i, errors)
+      end
+      expected_operations = copy_operations(definition.expected_operations)
+    end
+  end
+
+  if evaluation_mode == "skill" and #expected_operations == 0 then
+    table.insert(errors, "skill exercises require at least one expected operation")
+  end
+
+  local relevant_keys = validate_relevant_keys(definition.relevant_keys, errors)
+
+  if #errors > 0 then
+    return false, errors
+  end
+
+  return true, {
+    id = definition.id,
+    title = definition.title,
+    description = definition.description or "",
+    evaluation_mode = evaluation_mode,
+    initial_state = {
+      lines = initial_lines,
+      cursor = initial_cursor,
+      mode = initial_mode,
+    },
+    target_state = {
+      lines = target_lines,
+      cursor = target_cursor,
+      mode = target_mode,
+    },
+    expected_operations = expected_operations,
+    relevant_keys = relevant_keys,
+  }
+end
+
+return M

@@ -1,0 +1,121 @@
+local runner = ...
+local describe = runner.describe
+local it = runner.it
+local assert = runner.assert
+
+local session_mod = require("cadence.core.session")
+local evaluator = require("cadence.evaluation.evaluator")
+
+local function create_fake_adapter(opts)
+  opts = opts or {}
+  local calls = {}
+  local state_index = 0
+  local states = opts.states or {
+    { lines = { "alpha beta" }, cursor = { 1, 0 }, mode = "n", buf_valid = true },
+    { lines = { "beta" }, cursor = { 1, 0 }, mode = "n", buf_valid = true },
+  }
+
+  return {
+    calls = calls,
+    inspect_conflicts = function(keys)
+      table.insert(calls, "inspect_conflicts")
+      return opts.conflicts or {}
+    end,
+    prepare_exercise = function(ex)
+      table.insert(calls, "prepare_exercise")
+      if opts.prepare_error then
+        return false, opts.prepare_error
+      end
+      return true
+    end,
+    start_observation = function()
+      table.insert(calls, "start_observation")
+    end,
+    stop_observation = function()
+      table.insert(calls, "stop_observation")
+      return opts.events or {}
+    end,
+    capture_state = function()
+      table.insert(calls, "capture_state")
+      state_index = state_index + 1
+      return states[state_index] or states[#states]
+    end,
+    restore_environment = function()
+      table.insert(calls, "restore_environment")
+    end,
+  }
+end
+
+local sample_exercise = {
+  id = "nav-word",
+  title = "Move to next word",
+  evaluation_mode = "skill",
+  initial_state = { lines = { "alpha beta" }, cursor = { 1, 0 } },
+  target_state = { lines = { "alpha beta" }, cursor = { 1, 6 }, mode = "n" },
+  expected_operations = {
+    { kind = "motion", key = "w" },
+  },
+}
+
+describe("core.session", function()
+  it("runs start -> check lifecycle and restores environment", function()
+    local adapter = create_fake_adapter({
+      states = {
+        { lines = { "alpha beta" }, cursor = { 1, 0 }, mode = "n", buf_valid = true },
+        { lines = { "alpha beta" }, cursor = { 1, 6 }, mode = "n", buf_valid = true },
+      },
+      events = {
+        { kind = "on_key", key = "w", typed = "w", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      },
+    })
+
+    local s = session_mod.new(adapter, evaluator)
+    assert.equal(s:status(), "idle")
+
+    local started, info = s:start(sample_exercise)
+    assert.truthy(started)
+    assert.equal(info.exercise.id, "nav-word")
+    assert.equal(s:status(), "active")
+
+    local checked, result = s:check()
+    assert.truthy(checked)
+    assert.equal(result.status, "successful")
+    assert.equal(s:status(), "finished")
+    assert.deep_equal(adapter.calls, {
+      "inspect_conflicts",
+      "prepare_exercise",
+      "capture_state",
+      "start_observation",
+      "stop_observation",
+      "capture_state",
+      "restore_environment",
+    })
+  end)
+
+  it("cancels an active session and restores environment", function()
+    local adapter = create_fake_adapter()
+    local s = session_mod.new(adapter, evaluator)
+
+    assert.truthy(s:start(sample_exercise))
+    local cancelled = s:cancel()
+    assert.truthy(cancelled)
+    assert.equal(s:status(), "cancelled")
+    assert.equal(adapter.calls[#adapter.calls], "restore_environment")
+  end)
+
+  it("rejects overlapping start, check when idle, and invalid exercises", function()
+    local adapter = create_fake_adapter()
+    local s = session_mod.new(adapter, evaluator)
+
+    local ok_idle = s:check()
+    assert.falsy(ok_idle)
+
+    local ok_invalid = s:start({ id = "" })
+    assert.falsy(ok_invalid)
+    assert.equal(s:status(), "idle")
+
+    assert.truthy(s:start(sample_exercise))
+    local ok_second = s:start(sample_exercise)
+    assert.falsy(ok_second)
+  end)
+end)

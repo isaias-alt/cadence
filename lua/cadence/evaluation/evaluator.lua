@@ -1,0 +1,208 @@
+local M = {}
+
+local function lines_equal(actual, expected)
+  if type(actual) ~= "table" or type(expected) ~= "table" then
+    return false
+  end
+  if #actual ~= #expected then
+    return false
+  end
+  for i = 1, #expected do
+    if actual[i] ~= expected[i] then
+      return false
+    end
+  end
+  return true
+end
+
+local function cursor_equal(actual, expected)
+  if type(actual) ~= "table" or type(expected) ~= "table" then
+    return false
+  end
+  return actual[1] == expected[1] and actual[2] == expected[2]
+end
+
+local function operation_matches(observed, expected)
+  if observed.kind ~= expected.kind then
+    return false
+  end
+  if expected.kind == "motion" then
+    return observed.key == expected.key
+  end
+  if expected.kind == "operator_motion" then
+    return observed.operator == expected.operator and observed.motion == expected.motion
+  end
+  if expected.kind == "operator_text_object" then
+    return observed.operator == expected.operator and observed.text_object == expected.text_object
+  end
+  if expected.kind == "visual_operator" then
+    if observed.operator ~= expected.operator then
+      return false
+    end
+    if expected.text_object ~= nil then
+      return observed.text_object == expected.text_object
+    end
+    return true
+  end
+  if expected.kind == "ex_command" then
+    return type(observed.cmdline) == "string" and observed.cmdline:find(expected.pattern) ~= nil
+  end
+  return false
+end
+
+local function match_expected_operations(observed_ops, expected_ops)
+  local matched = {}
+  local all_matched = true
+  for _, expected in ipairs(expected_ops) do
+    local found = nil
+    for _, observed in ipairs(observed_ops) do
+      if operation_matches(observed, expected) then
+        found = observed
+        break
+      end
+    end
+    if found then
+      table.insert(matched, found)
+    else
+      all_matched = false
+    end
+  end
+  return all_matched, matched
+end
+
+local function build_feedback(status, outcome, operation_status, confidence, reasons)
+  local messages = {}
+
+  if not outcome.buf_valid then
+    table.insert(messages, "Exercise buffer is no longer valid.")
+    return messages
+  end
+
+  if not outcome.lines_match then
+    table.insert(messages, "Final buffer content does not match the target state.")
+  end
+  if outcome.cursor_match == false then
+    table.insert(messages, "Final cursor position does not match the target position.")
+  end
+  if outcome.mode_match == false then
+    table.insert(messages, "Final editor mode does not match the expected mode.")
+  end
+
+  if status == "successful" then
+    if confidence == "high" then
+      table.insert(messages, "Target state achieved with expected operation.")
+    else
+      table.insert(messages, "Target state achieved; operation attribution relied on inferred evidence.")
+    end
+  elseif status == "partially_successful" then
+    table.insert(messages, "Target state achieved, but the expected operation was not observed.")
+  elseif status == "inconclusive" then
+    table.insert(messages, "Target state achieved, but operation attribution is inconclusive due to low evidence confidence.")
+  elseif operation_status == "matched" then
+    table.insert(messages, "Expected operation was observed, but the final state is incorrect.")
+  end
+
+  if confidence ~= "high" and #reasons > 0 then
+    table.insert(messages, "Evidence limitations: " .. table.concat(reasons, ", ") .. ".")
+  end
+
+  return messages
+end
+
+function M.evaluate(exercise, initial_snapshot, final_snapshot, evidence_summary)
+  local summary = evidence_summary or {
+    operations = {},
+    stats = {
+      key_events = 0,
+      buffer_mutations = 0,
+      undo_count = 0,
+      external_mutations = 0,
+      opaque_callbacks = 0,
+      inferred_operations = 0,
+      left_exercise_buf = false,
+    },
+    conflicts = {},
+    confidence = "low",
+    confidence_reasons = { "missing_evidence" },
+  }
+
+  local target = exercise.target_state
+  local buf_valid = final_snapshot ~= nil and final_snapshot.buf_valid ~= false
+  local lines_match = buf_valid and lines_equal(final_snapshot.lines, target.lines) or false
+  local cursor_match = nil
+  if target.cursor ~= nil then
+    cursor_match = buf_valid and cursor_equal(final_snapshot.cursor, target.cursor) or false
+  end
+  local mode_match = nil
+  if target.mode ~= nil then
+    mode_match = buf_valid and final_snapshot.mode == target.mode or false
+  end
+
+  local outcome_correct = buf_valid
+    and lines_match
+    and (cursor_match ~= false)
+    and (mode_match ~= false)
+
+  local operation_status = "not_required"
+  local matched_operations = {}
+
+  if exercise.evaluation_mode == "skill" and #exercise.expected_operations > 0 then
+    local all_matched, found = match_expected_operations(summary.operations, exercise.expected_operations)
+    matched_operations = found
+    if all_matched then
+      operation_status = "matched"
+    elseif summary.confidence == "low" then
+      operation_status = "inconclusive"
+    else
+      operation_status = "unmatched"
+    end
+  end
+
+  local status = "unsuccessful"
+  if outcome_correct then
+    if operation_status == "not_required" or operation_status == "matched" then
+      status = "successful"
+    elseif operation_status == "inconclusive" then
+      status = "inconclusive"
+    else
+      status = "partially_successful"
+    end
+  end
+
+  local outcome = {
+    buf_valid = buf_valid,
+    correct = outcome_correct,
+    lines_match = lines_match,
+    cursor_match = cursor_match,
+    mode_match = mode_match,
+    expected_lines = target.lines,
+    actual_lines = final_snapshot and final_snapshot.lines or {},
+    expected_cursor = target.cursor,
+    actual_cursor = final_snapshot and final_snapshot.cursor or nil,
+    expected_mode = target.mode,
+    actual_mode = final_snapshot and final_snapshot.mode or nil,
+  }
+
+  return {
+    exercise_id = exercise.id,
+    status = status,
+    outcome = outcome,
+    operation = {
+      status = operation_status,
+      expected = exercise.expected_operations,
+      matched_operations = matched_operations,
+    },
+    precision = {
+      undo_count = summary.stats.undo_count,
+      external_mutations = summary.stats.external_mutations,
+      buffer_mutations = summary.stats.buffer_mutations,
+      initial_lines_count = initial_snapshot and initial_snapshot.lines and #initial_snapshot.lines or 0,
+    },
+    evidence_confidence = summary.confidence,
+    confidence_reasons = summary.confidence_reasons,
+    evidence_summary = summary,
+    feedback = build_feedback(status, outcome, operation_status, summary.confidence, summary.confidence_reasons),
+  }
+end
+
+return M
