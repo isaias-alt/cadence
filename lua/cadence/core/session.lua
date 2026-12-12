@@ -3,13 +3,16 @@ local evidence_mod = require("cadence.evaluation.evidence")
 
 local M = {}
 
-function M.new(adapter, evaluator_mod)
+function M.new(adapter, evaluator_mod, opts)
   if type(adapter) ~= "table" then
     error("session requires an adapter", 2)
   end
   if type(evaluator_mod) ~= "table" then
     error("session requires an evaluator", 2)
   end
+
+  opts = opts or {}
+  local semantic_mappings = opts.semantic_mappings or {}
 
   local state = "idle"
   local active = nil
@@ -75,7 +78,7 @@ function M.new(adapter, evaluator_mod)
     local final_snapshot = adapter.capture_state()
     adapter.restore_environment()
 
-    local summary = evidence_mod.analyze(raw_events, current_session.conflicts)
+    local summary = evidence_mod.analyze(raw_events, current_session.conflicts, semantic_mappings)
     local result = evaluator_mod.evaluate(
       current_session.exercise,
       current_session.initial_state,

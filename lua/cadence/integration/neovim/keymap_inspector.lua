@@ -5,7 +5,9 @@ local function normalize_lhs(lhs)
   return vim.fn.keytrans(termcodes)
 end
 
-local function classify_mapping(entry, scope, mode, lhs)
+M.normalize_lhs = normalize_lhs
+
+local function classify_mapping(entry, scope, mode, lhs, normalized)
   local kind = "rhs_map"
   if entry.expr == 1 then
     kind = "expr_map"
@@ -15,6 +17,7 @@ local function classify_mapping(entry, scope, mode, lhs)
   return {
     mode = mode,
     lhs = lhs,
+    normalized_lhs = normalized,
     scope = scope,
     kind = kind,
     rhs = entry.rhs,
@@ -68,7 +71,7 @@ function M.inspect(buf, relevant_keys)
     end
 
     if matched then
-      table.insert(conflicts, classify_mapping(matched, scope, mode, item.lhs))
+      table.insert(conflicts, classify_mapping(matched, scope, mode, item.lhs, target))
     end
   end
 

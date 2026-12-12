@@ -75,64 +75,66 @@ local function validate_cursor(cursor, line_count, label, errors)
   end
 end
 
-local function validate_expected_operation(spec, index, errors)
+local function validate_expected_operation(spec, label, errors)
   if type(spec) ~= "table" then
-    table.insert(errors, "expected_operations[" .. index .. "] must be a table")
+    table.insert(errors, label .. " must be a table")
     return
   end
   if not VALID_OPERATION_KINDS[spec.kind] then
-    table.insert(errors, "expected_operations[" .. index .. "] has unsupported kind")
+    table.insert(errors, label .. " has unsupported kind")
     return
   end
   if spec.kind == "motion" then
     if not is_non_empty_string(spec.key) then
-      table.insert(errors, "expected_operations[" .. index .. "] motion requires non-empty key")
+      table.insert(errors, label .. " motion requires non-empty key")
     end
     if spec.count ~= nil and (type(spec.count) ~= "number" or math.floor(spec.count) ~= spec.count or spec.count < 1) then
-      table.insert(errors, "expected_operations[" .. index .. "] count must be an integer >= 1")
+      table.insert(errors, label .. " count must be an integer >= 1")
     end
   elseif spec.kind == "operator_motion" then
     if not is_non_empty_string(spec.operator) or not is_non_empty_string(spec.motion) then
-      table.insert(errors, "expected_operations[" .. index .. "] operator_motion requires operator and motion")
+      table.insert(errors, label .. " operator_motion requires operator and motion")
     end
     if spec.count ~= nil and (type(spec.count) ~= "number" or math.floor(spec.count) ~= spec.count or spec.count < 1) then
-      table.insert(errors, "expected_operations[" .. index .. "] count must be an integer >= 1")
+      table.insert(errors, label .. " count must be an integer >= 1")
     end
   elseif spec.kind == "operator_text_object" then
     if not is_non_empty_string(spec.operator) or not is_non_empty_string(spec.text_object) then
-      table.insert(errors, "expected_operations[" .. index .. "] operator_text_object requires operator and text_object")
+      table.insert(errors, label .. " operator_text_object requires operator and text_object")
     end
   elseif spec.kind == "visual_operator" then
     if not is_non_empty_string(spec.operator) then
-      table.insert(errors, "expected_operations[" .. index .. "] visual_operator requires operator")
+      table.insert(errors, label .. " visual_operator requires operator")
     end
     if spec.visual_mode ~= nil and not is_non_empty_string(spec.visual_mode) then
-      table.insert(errors, "expected_operations[" .. index .. "] visual_mode must be a non-empty string")
+      table.insert(errors, label .. " visual_mode must be a non-empty string")
     end
   elseif spec.kind == "ex_command" then
     if not is_non_empty_string(spec.pattern) then
-      table.insert(errors, "expected_operations[" .. index .. "] ex_command requires pattern")
+      table.insert(errors, label .. " ex_command requires pattern")
     end
   elseif spec.kind == "search" then
     if spec.direction ~= nil and spec.direction ~= "/" and spec.direction ~= "?" then
-      table.insert(errors, "expected_operations[" .. index .. "] search direction must be '/' or '?'")
+      table.insert(errors, label .. " search direction must be '/' or '?'")
     end
     if spec.pattern ~= nil and type(spec.pattern) ~= "string" then
-      table.insert(errors, "expected_operations[" .. index .. "] search pattern must be a string")
+      table.insert(errors, label .. " search pattern must be a string")
     end
   elseif spec.kind == "replace_char" then
     if spec.char ~= nil and not is_non_empty_string(spec.char) then
-      table.insert(errors, "expected_operations[" .. index .. "] replace_char char must be a non-empty string")
+      table.insert(errors, label .. " replace_char char must be a non-empty string")
     end
   elseif spec.kind == "register_op" then
     if spec.operator ~= nil and not is_non_empty_string(spec.operator) then
-      table.insert(errors, "expected_operations[" .. index .. "] register_op operator must be a non-empty string")
+      table.insert(errors, label .. " register_op operator must be a non-empty string")
     end
     if spec.register ~= nil and type(spec.register) ~= "string" then
-      table.insert(errors, "expected_operations[" .. index .. "] register_op register must be a string")
+      table.insert(errors, label .. " register_op register must be a string")
     end
   end
 end
+
+M.validate_operation = validate_expected_operation
 
 local function validate_relevant_keys(relevant_keys, errors)
   if relevant_keys == nil then
@@ -344,7 +346,7 @@ function M.validate(definition)
       table.insert(errors, "expected_operations must be a list")
     else
       for i = 1, #definition.expected_operations do
-        validate_expected_operation(definition.expected_operations[i], i, errors)
+        validate_expected_operation(definition.expected_operations[i], "expected_operations[" .. i .. "]", errors)
       end
       expected_operations = copy_operations(definition.expected_operations)
     end

@@ -1,8 +1,10 @@
 local version = require("cadence.integration.neovim.version")
 local adapter_mod = require("cadence.integration.neovim.adapter")
+local keymap_inspector = require("cadence.integration.neovim.keymap_inspector")
 local session_mod = require("cadence.core.session")
 local registry_mod = require("cadence.core.registry")
 local progress_mod = require("cadence.core.progress")
+local configuration = require("cadence.core.configuration")
 local evaluator_mod = require("cadence.evaluation.evaluator")
 local exercise_loader = require("cadence.exercises.loader")
 local json_store = require("cadence.infrastructure.storage.json_store")
@@ -78,8 +80,35 @@ function M.setup(opts)
     end
   end
 
+  local normalized_semantic = {}
+  if opts.semantic_mappings ~= nil then
+    if type(opts.semantic_mappings) ~= "table" then
+      return false, "semantic_mappings must be a list"
+    end
+    local prepared_mappings = {}
+    for i, item in ipairs(opts.semantic_mappings) do
+      if type(item) == "table" and type(item.lhs) == "string" and item.lhs ~= "" then
+        local copy = {}
+        for k, v in pairs(item) do
+          copy[k] = v
+        end
+        copy.lhs = keymap_inspector.normalize_lhs(item.lhs)
+        prepared_mappings[i] = copy
+      else
+        prepared_mappings[i] = item
+      end
+    end
+    local valid_sem, sem_or_errs = configuration.validate_semantic_mappings(prepared_mappings)
+    if not valid_sem then
+      return false, table.concat(sem_or_errs, "; ")
+    end
+    normalized_semantic = sem_or_errs
+  end
+
   adapter = adapter_mod.new()
-  session = session_mod.new(adapter, evaluator_mod)
+  session = session_mod.new(adapter, evaluator_mod, {
+    semantic_mappings = normalized_semantic,
+  })
 
   local store = nil
   if opts.persist ~= false then

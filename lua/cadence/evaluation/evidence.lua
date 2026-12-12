@@ -123,9 +123,33 @@ local function copy_conflicts(conflicts)
   return copied
 end
 
-function M.analyze(raw_events, conflicts)
+local function build_declared_index(semantic_mappings)
+  local index = {}
+  if type(semantic_mappings) ~= "table" then
+    return index
+  end
+  for _, item in ipairs(semantic_mappings) do
+    if type(item) == "table" and type(item.mode) == "string" and type(item.lhs) == "string" and type(item.operation) == "table" then
+      index[item.mode .. ":" .. item.lhs] = item
+    end
+  end
+  return index
+end
+
+local function clone_declared_operation(declaration, typed)
+  local op = {}
+  for k, v in pairs(declaration.operation) do
+    op[k] = v
+  end
+  op.certainty = "declared"
+  op.via_declared_mapping = typed
+  return op
+end
+
+function M.analyze(raw_events, conflicts, semantic_mappings)
   local events = raw_events or {}
   local conflict_list = copy_conflicts(conflicts)
+  local declared_index = build_declared_index(semantic_mappings)
 
   local operations = {}
   local confidence = "high"
@@ -138,6 +162,7 @@ function M.analyze(raw_events, conflicts)
     undo_count = 0,
     external_mutations = 0,
     opaque_callbacks = 0,
+    declared_callbacks = 0,
     inferred_operations = 0,
     left_exercise_buf = false,
   }
@@ -153,8 +178,13 @@ function M.analyze(raw_events, conflicts)
   end
 
   for _, conflict in ipairs(conflict_list) do
+    local lookup_key = conflict.mode .. ":" .. (conflict.normalized_lhs or conflict.lhs or "")
     if conflict.kind == "opaque_lua_callback" then
-      degrade_confidence("low", "opaque_keymap_conflict")
+      if declared_index[lookup_key] then
+        conflict.declared = true
+      else
+        degrade_confidence("low", "opaque_keymap_conflict")
+      end
     elseif conflict.kind == "rhs_map" or conflict.kind == "expr_map" then
       degrade_confidence("medium", "mapped_rhs_conflict")
     end
@@ -351,16 +381,26 @@ function M.analyze(raw_events, conflicts)
       stats.key_events = stats.key_events + 1
 
       if is_opaque_key(ev.key) then
-        stats.opaque_callbacks = stats.opaque_callbacks + 1
-        opaque_active = true
-        input_credit = false
+        local lookup_key = (ev.mode or "") .. ":" .. (ev.typed or "")
+        local declared = declared_index[lookup_key]
         pending_motion_prefix = nil
-        degrade_confidence("low", "opaque_lua_callback")
-        table.insert(operations, {
-          kind = "opaque_callback",
-          typed = ev.typed,
-          certainty = "opaque",
-        })
+        pending_count = ""
+        if declared then
+          stats.declared_callbacks = stats.declared_callbacks + 1
+          input_credit = true
+          opaque_active = false
+          table.insert(operations, clone_declared_operation(declared, ev.typed))
+        else
+          stats.opaque_callbacks = stats.opaque_callbacks + 1
+          opaque_active = true
+          input_credit = false
+          degrade_confidence("low", "opaque_lua_callback")
+          table.insert(operations, {
+            kind = "opaque_callback",
+            typed = ev.typed,
+            certainty = "opaque",
+          })
+        end
       else
         input_credit = true
         opaque_active = false
