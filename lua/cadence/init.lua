@@ -4,11 +4,14 @@ local session_mod = require("cadence.core.session")
 local evaluator_mod = require("cadence.evaluation.evaluator")
 local seed_exercises = require("cadence.exercises.seed")
 local commands = require("cadence.interface.neovim.commands")
+local ui = require("cadence.interface.neovim.ui")
 
 local M = {}
 
 local initialized = false
 local notify_enabled = true
+local ui_enabled = true
+local adapter = nil
 local session = nil
 local registry_order = {}
 local registry_by_id = {}
@@ -46,8 +49,10 @@ function M.setup(opts)
   if session and session:status() == "active" then
     session:cancel()
   end
+  ui.close_result()
 
   notify_enabled = opts.notify ~= false
+  ui_enabled = opts.ui ~= false
   registry_order = {}
   registry_by_id = {}
   register_exercise_list(seed_exercises.list())
@@ -55,7 +60,7 @@ function M.setup(opts)
     register_exercise_list(opts.exercises)
   end
 
-  local adapter = adapter_mod.new()
+  adapter = adapter_mod.new()
   session = session_mod.new(adapter, evaluator_mod)
   initialized = true
 
@@ -100,21 +105,47 @@ function M.start(exercise_or_id)
     return false, "no exercise available"
   end
 
-  return session:start(definition)
+  ui.close_result()
+  local ok, info_or_err = session:start(definition)
+  if ok and ui_enabled and adapter then
+    ui.render_banner(adapter.exercise_buf(), info_or_err)
+  end
+  return ok, info_or_err
 end
 
 function M.check()
   if not session then
     return false, "no active exercise session"
   end
-  return session:check()
+  local ok, result_or_err = session:check()
+  if ok and ui_enabled then
+    ui.show_result(result_or_err)
+  end
+  return ok, result_or_err
 end
 
 function M.cancel()
   if not session then
     return false, "no active exercise session"
   end
+  ui.close_result()
   return session:cancel()
+end
+
+function M.retry()
+  if not session then
+    return false, "no exercise to retry"
+  end
+  ui.close_result()
+  local ok, info_or_err = session:retry()
+  if ok and ui_enabled and adapter then
+    ui.render_banner(adapter.exercise_buf(), info_or_err)
+  end
+  return ok, info_or_err
+end
+
+function M.dismiss_ui()
+  ui.close_result()
 end
 
 function M.status()
@@ -135,8 +166,11 @@ function M.reset()
   if session and session:status() == "active" then
     session:cancel()
   end
+  ui.close_result()
   initialized = false
   notify_enabled = true
+  ui_enabled = true
+  adapter = nil
   session = nil
   registry_order = {}
   registry_by_id = {}

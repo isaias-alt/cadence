@@ -118,4 +118,37 @@ describe("core.session", function()
     local ok_second = s:start(sample_exercise)
     assert.falsy(ok_second)
   end)
+
+  it("retries active and previously finished exercises and rejects retry when none ran", function()
+    local adapter = create_fake_adapter({
+      states = {
+        { lines = { "alpha beta" }, cursor = { 1, 0 }, mode = "n", buf_valid = true },
+        { lines = { "alpha beta" }, cursor = { 1, 0 }, mode = "n", buf_valid = true },
+        { lines = { "alpha beta" }, cursor = { 1, 6 }, mode = "n", buf_valid = true },
+        { lines = { "alpha beta" }, cursor = { 1, 0 }, mode = "n", buf_valid = true },
+      },
+      events = {
+        { kind = "on_key", key = "w", typed = "w", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      },
+    })
+    local s = session_mod.new(adapter, evaluator)
+
+    local ok_empty = s:retry()
+    assert.falsy(ok_empty)
+
+    assert.truthy(s:start(sample_exercise))
+    local ok_mid, info_mid = s:retry()
+    assert.truthy(ok_mid)
+    assert.equal(info_mid.exercise.id, "nav-word")
+    assert.equal(s:status(), "active")
+
+    local ok_check, res = s:check()
+    assert.truthy(ok_check)
+    assert.equal(res.status, "successful")
+
+    local ok_after, info_after = s:retry()
+    assert.truthy(ok_after)
+    assert.equal(info_after.exercise.id, "nav-word")
+    assert.equal(s:status(), "active")
+  end)
 end)

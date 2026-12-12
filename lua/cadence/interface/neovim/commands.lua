@@ -91,6 +91,27 @@ function M.register(cadence)
     desc = "Cancel the active Cadence exercise",
   })
 
+  vim.api.nvim_create_user_command("CadenceRetry", function()
+    local ok, info_or_err = cadence.retry()
+    if not ok then
+      emit(cadence, "Cadence: " .. tostring(info_or_err), vim.log.levels.ERROR)
+      return
+    end
+    emit(cadence, M.format_exercise_start(info_or_err), vim.log.levels.INFO)
+  end, {
+    nargs = 0,
+    force = true,
+    desc = "Retry the current or last Cadence exercise",
+  })
+
+  vim.api.nvim_create_user_command("CadenceDismiss", function()
+    cadence.dismiss_ui()
+  end, {
+    nargs = 0,
+    force = true,
+    desc = "Close the Cadence result window",
+  })
+
   vim.api.nvim_create_user_command("CadenceList", function()
     local lines = { "Cadence exercises:" }
     for _, ex in ipairs(cadence.list_exercises()) do

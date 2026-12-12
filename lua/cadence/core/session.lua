@@ -13,6 +13,7 @@ function M.new(adapter, evaluator_mod)
 
   local state = "idle"
   local active = nil
+  local last_exercise = nil
   local last_result = nil
 
   local session = {}
@@ -23,6 +24,10 @@ function M.new(adapter, evaluator_mod)
 
   function session:current()
     return active
+  end
+
+  function session:last_exercise()
+    return last_exercise
   end
 
   function session:last_result()
@@ -54,6 +59,7 @@ function M.new(adapter, evaluator_mod)
       conflicts = conflicts,
       initial_state = initial_snapshot,
     }
+    last_exercise = normalized
     state = "active"
 
     return true, active
@@ -96,6 +102,22 @@ function M.new(adapter, evaluator_mod)
     state = "cancelled"
 
     return true
+  end
+
+  function session:retry()
+    local target = nil
+    if state == "active" and active then
+      target = active.exercise
+      self:cancel()
+    else
+      target = last_exercise
+    end
+
+    if not target then
+      return false, "no exercise to retry"
+    end
+
+    return self:start(target)
   end
 
   return session
