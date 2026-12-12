@@ -32,11 +32,28 @@ local SINGLE_MOTIONS = {
   H = true,
   M = true,
   L = true,
-  ["<C-d>"] = true,
-  ["<C-u>"] = true,
-  ["<C-f>"] = true,
-  ["<C-b>"] = true,
+  ["<C-D>"] = true,
+  ["<C-U>"] = true,
+  ["<C-F>"] = true,
+  ["<C-B>"] = true,
+  ["<C-O>"] = true,
+  ["<Tab>"] = true,
 }
+
+local function canonical_key(key)
+  if type(key) ~= "string" then
+    return key
+  end
+  local ctrl = key:match("^<[cC]%-(%a)>$")
+  if ctrl then
+    local upper = ctrl:upper()
+    if upper == "I" then
+      return "<Tab>"
+    end
+    return "<C-" .. upper .. ">"
+  end
+  return key
+end
 
 local TWO_KEY_MOTION_PREFIXES = {
   g = true,
@@ -196,6 +213,9 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
   local pending_count = ""
   local pending_replace_char = false
   local pending_replace_candidate = nil
+  local pending_mark_set = false
+  local pending_mark_jump_style = nil
+  local pending_dot_emit = false
   local expecting_register = false
   local selected_register = nil
   local blackhole_pending = false
@@ -228,6 +248,10 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
       certainty = "inferred"
       stats.inferred_operations = stats.inferred_operations + 1
       degrade_confidence("medium", "dot_repeat_inferred")
+    end
+
+    if op.via_dot then
+      pending_dot_emit = false
     end
 
     local text_object = extract_text_object(op.keys)
@@ -356,11 +380,24 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
       if pending_replace_candidate then
         local candidate = pending_replace_candidate
         pending_replace_candidate = nil
+        if candidate.via_dot then
+          pending_dot_emit = false
+        end
         table.insert(operations, {
           kind = "replace_char",
           char = candidate.char,
           certainty = candidate.via_dot and "inferred" or "direct",
+          via_dot = candidate.via_dot,
           via_mapping = candidate.via_mapping,
+        })
+      elseif pending_dot_emit and not pending_op then
+        pending_dot_emit = false
+        stats.inferred_operations = stats.inferred_operations + 1
+        degrade_confidence("medium", "dot_repeat_inferred")
+        table.insert(operations, {
+          kind = "dot_repeat",
+          certainty = "inferred",
+          via_dot = true,
         })
       end
       if opaque_active then
@@ -408,6 +445,7 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
         local has_typed = not ev.typed_empty and ev.typed ~= nil and ev.typed ~= ""
         if has_typed then
           dot_active = ev.mode == "n" and ev.typed == "." and ev.key == "."
+          pending_dot_emit = dot_active
           if ev.mode ~= "i" and ev.mode ~= "c" and ev.typed ~= ev.key then
             active_mapping_typed = ev.typed
           else
@@ -442,8 +480,38 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
             expecting_register = false
             selected_register = ev.key
             blackhole_pending = ev.key == "_"
+          elseif pending_mark_set then
+            pending_mark_set = false
+            pending_count = ""
+            if ev.key ~= "<Esc>" and ev.key ~= "<C-c>" then
+              table.insert(operations, {
+                kind = "mark_set",
+                mark = ev.key,
+                certainty = "direct",
+              })
+            end
+          elseif pending_mark_jump_style then
+            local style = pending_mark_jump_style
+            pending_mark_jump_style = nil
+            pending_count = ""
+            if ev.key ~= "<Esc>" and ev.key ~= "<C-c>" then
+              table.insert(operations, {
+                kind = "mark_jump",
+                style = style,
+                mark = ev.key,
+                certainty = "direct",
+              })
+            end
           elseif ev.key == '"' then
             expecting_register = true
+            pending_motion_prefix = nil
+            pending_count = ""
+          elseif ev.key == "m" then
+            pending_mark_set = true
+            pending_motion_prefix = nil
+            pending_count = ""
+          elseif ev.key == "'" or ev.key == "`" then
+            pending_mark_jump_style = ev.key
             pending_motion_prefix = nil
             pending_count = ""
           elseif ev.key == "r" then
@@ -484,12 +552,12 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
             pending_count = pending_count .. ev.key
           elseif TWO_KEY_MOTION_PREFIXES[ev.key] then
             pending_motion_prefix = ev.key
-          elseif SINGLE_MOTIONS[ev.key] then
+          elseif SINGLE_MOTIONS[canonical_key(ev.key)] then
             local motion_count = pending_count ~= "" and tonumber(pending_count) or nil
             pending_count = ""
             table.insert(operations, {
               kind = "motion",
-              key = ev.key,
+              key = canonical_key(ev.key),
               count = motion_count,
               certainty = dot_active and "inferred" or "direct",
               via_mapping = active_mapping_typed,

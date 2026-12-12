@@ -15,6 +15,9 @@ local VALID_OPERATION_KINDS = {
   search = true,
   replace_char = true,
   register_op = true,
+  dot_repeat = true,
+  mark_set = true,
+  mark_jump = true,
 }
 
 local VALID_STAGES = {
@@ -131,6 +134,21 @@ local function validate_expected_operation(spec, label, errors)
     end
     if spec.register ~= nil and type(spec.register) ~= "string" then
       table.insert(errors, label .. " register_op register must be a string")
+    end
+  elseif spec.kind == "dot_repeat" then
+    if spec.operator ~= nil and not is_non_empty_string(spec.operator) then
+      table.insert(errors, label .. " dot_repeat operator must be a non-empty string")
+    end
+  elseif spec.kind == "mark_set" then
+    if spec.mark ~= nil and not is_non_empty_string(spec.mark) then
+      table.insert(errors, label .. " mark_set mark must be a non-empty string")
+    end
+  elseif spec.kind == "mark_jump" then
+    if spec.mark ~= nil and not is_non_empty_string(spec.mark) then
+      table.insert(errors, label .. " mark_jump mark must be a non-empty string")
+    end
+    if spec.style ~= nil and spec.style ~= "'" and spec.style ~= "`" then
+      table.insert(errors, label .. " mark_jump style must be \"'\" or \"`\"")
     end
   end
 end

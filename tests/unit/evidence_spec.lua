@@ -211,4 +211,27 @@ describe("evaluation.evidence", function()
     assert.equal(reg_summary.operations[2].operator, "p")
     assert.equal(reg_summary.operations[2].register, "a")
   end)
+
+  it("attributes mark_set, mark_jump, and jump list motions", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "m", typed = "m", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "a", typed = "a", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "G", typed = "G", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "'", typed = "'", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "a", typed = "a", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "<C-o>", typed = "<C-o>", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    assert.equal(#summary.operations, 4)
+    assert.equal(summary.operations[1].kind, "mark_set")
+    assert.equal(summary.operations[1].mark, "a")
+    assert.equal(summary.operations[2].kind, "motion")
+    assert.equal(summary.operations[2].key, "G")
+    assert.equal(summary.operations[3].kind, "mark_jump")
+    assert.equal(summary.operations[3].style, "'")
+    assert.equal(summary.operations[3].mark, "a")
+    assert.equal(summary.operations[4].kind, "motion")
+    assert.equal(summary.operations[4].key, "<C-O>")
+  end)
 end)

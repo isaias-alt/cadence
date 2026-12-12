@@ -4,12 +4,15 @@ local CORE_MODULES = {
   "exercises/core/basic_navigation.lua",
   "exercises/core/word_motions.lua",
   "exercises/core/line_navigation.lua",
+  "exercises/core/character_navigation.lua",
   "exercises/core/operators.lua",
   "exercises/core/text_objects.lua",
   "exercises/core/visual_editing.lua",
   "exercises/core/search_navigation.lua",
   "exercises/core/replacement.lua",
   "exercises/core/registers.lua",
+  "exercises/core/repeat_and_undo.lua",
+  "exercises/core/marks_and_jumps.lua",
   "exercises/core/combined.lua",
 }
 

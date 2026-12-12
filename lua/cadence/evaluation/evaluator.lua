@@ -24,7 +24,32 @@ local function cursor_equal(actual, expected)
   return actual[1] == expected[1] and actual[2] == expected[2]
 end
 
+local function canonical_key(key)
+  if type(key) ~= "string" then
+    return key
+  end
+  local ctrl = key:match("^<[cC]%-(%a)>$")
+  if ctrl then
+    local upper = ctrl:upper()
+    if upper == "I" then
+      return "<Tab>"
+    end
+    return "<C-" .. upper .. ">"
+  end
+  return key
+end
+
 local function operation_matches(observed, expected)
+  if expected.kind == "dot_repeat" then
+    if observed.kind ~= "dot_repeat" and observed.via_dot ~= true then
+      return false
+    end
+    if expected.operator ~= nil and observed.operator ~= expected.operator then
+      return false
+    end
+    return true
+  end
+
   if expected.kind == "register_op" then
     local is_reg_capable = observed.kind == "register_op"
       or observed.kind == "operator_motion"
@@ -46,7 +71,7 @@ local function operation_matches(observed, expected)
     return false
   end
   if expected.kind == "motion" then
-    if observed.key ~= expected.key then
+    if canonical_key(observed.key) ~= canonical_key(expected.key) then
       return false
     end
     if expected.count ~= nil and observed.count ~= expected.count then
@@ -92,6 +117,21 @@ local function operation_matches(observed, expected)
   end
   if expected.kind == "replace_char" then
     if expected.char ~= nil and observed.char ~= expected.char then
+      return false
+    end
+    return true
+  end
+  if expected.kind == "mark_set" then
+    if expected.mark ~= nil and observed.mark ~= expected.mark then
+      return false
+    end
+    return true
+  end
+  if expected.kind == "mark_jump" then
+    if expected.mark ~= nil and observed.mark ~= expected.mark then
+      return false
+    end
+    if expected.style ~= nil and observed.style ~= expected.style then
       return false
     end
     return true

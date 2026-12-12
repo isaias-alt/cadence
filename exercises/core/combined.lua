@@ -27,4 +27,32 @@ return {
       { mode = "n", lhs = "c" },
     },
   },
+  {
+    id = "workflow-search-and-change",
+    title = "Search for word and replace it",
+    description = "Search for 'old' with /old and replace it with 'new' using ciw.",
+    stage = "native",
+    topic = "combined",
+    kind = "combined",
+    difficulty = 3,
+    skills = { "search", "operators", "text_objects" },
+    evaluation_mode = "workflow",
+    initial_state = {
+      lines = { "keep this", "replace old value" },
+      cursor = { 1, 0 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "keep this", "replace new value" },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "search", direction = "/", pattern = "old" },
+      { kind = "operator_text_object", operator = "c", text_object = "iw" },
+    },
+    relevant_keys = {
+      { mode = "n", lhs = "/" },
+      { mode = "n", lhs = "c" },
+    },
+  },
 }
