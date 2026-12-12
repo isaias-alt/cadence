@@ -1,0 +1,107 @@
+local M = {}
+
+function M.format_result(result)
+  local header = string.format(
+    "Cadence [%s]: %s (outcome=%s, operation=%s, confidence=%s)",
+    result.exercise_id,
+    result.status,
+    result.outcome.correct and "ok" or "fail",
+    result.operation.status,
+    result.evidence_confidence
+  )
+  local lines = { header }
+  for _, line in ipairs(result.feedback or {}) do
+    table.insert(lines, "  " .. line)
+  end
+  return table.concat(lines, "\n")
+end
+
+function M.format_exercise_start(info)
+  local lines = {
+    string.format("Cadence [%s]: %s", info.exercise.id, info.exercise.title),
+  }
+  if info.exercise.description ~= "" then
+    table.insert(lines, "  " .. info.exercise.description)
+  end
+  if info.conflicts and #info.conflicts > 0 then
+    local keys = {}
+    for _, conflict in ipairs(info.conflicts) do
+      table.insert(keys, string.format("%s (%s)", conflict.lhs, conflict.kind))
+    end
+    table.insert(lines, "  Keymap conflicts detected: " .. table.concat(keys, ", "))
+  end
+  table.insert(lines, "  Run :CadenceCheck to evaluate or :CadenceCancel to exit.")
+  return table.concat(lines, "\n")
+end
+
+local function emit(cadence, message, level)
+  if cadence.notifications_enabled() then
+    vim.notify(message, level or vim.log.levels.INFO)
+  end
+end
+
+function M.register(cadence)
+  vim.api.nvim_create_user_command("CadenceStart", function(opts)
+    local id = opts.args ~= "" and opts.args or nil
+    local ok, info_or_err = cadence.start(id)
+    if not ok then
+      emit(cadence, "Cadence: " .. tostring(info_or_err), vim.log.levels.ERROR)
+      return
+    end
+    emit(cadence, M.format_exercise_start(info_or_err), vim.log.levels.INFO)
+  end, {
+    nargs = "?",
+    force = true,
+    complete = function(arg_lead)
+      local matches = {}
+      for _, ex in ipairs(cadence.list_exercises()) do
+        if arg_lead == "" or ex.id:sub(1, #arg_lead) == arg_lead then
+          table.insert(matches, ex.id)
+        end
+      end
+      return matches
+    end,
+    desc = "Start a Cadence exercise",
+  })
+
+  vim.api.nvim_create_user_command("CadenceCheck", function()
+    local ok, result_or_err = cadence.check()
+    if not ok then
+      emit(cadence, "Cadence: " .. tostring(result_or_err), vim.log.levels.ERROR)
+      return
+    end
+    local level = result_or_err.status == "successful" and vim.log.levels.INFO or vim.log.levels.WARN
+    emit(cadence, M.format_result(result_or_err), level)
+  end, {
+    nargs = 0,
+    force = true,
+    desc = "Evaluate the active Cadence exercise",
+  })
+
+  vim.api.nvim_create_user_command("CadenceCancel", function()
+    local ok, err = cadence.cancel()
+    if not ok then
+      emit(cadence, "Cadence: " .. tostring(err), vim.log.levels.ERROR)
+      return
+    end
+    emit(cadence, "Cadence: exercise cancelled.", vim.log.levels.INFO)
+  end, {
+    nargs = 0,
+    force = true,
+    desc = "Cancel the active Cadence exercise",
+  })
+
+  vim.api.nvim_create_user_command("CadenceList", function()
+    local lines = { "Cadence exercises:" }
+    for _, ex in ipairs(cadence.list_exercises()) do
+      table.insert(lines, string.format("  %s - %s", ex.id, ex.title))
+    end
+    emit(cadence, table.concat(lines, "\n"), vim.log.levels.INFO)
+  end, {
+    nargs = 0,
+    force = true,
+    desc = "List available Cadence exercises",
+  })
+end
+
+return M
