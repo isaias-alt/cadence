@@ -112,15 +112,39 @@ function M.register(cadence)
     desc = "Close the Cadence result window",
   })
 
-  vim.api.nvim_create_user_command("CadenceList", function()
-    local lines = { "Cadence exercises:" }
-    for _, ex in ipairs(cadence.list_exercises()) do
-      table.insert(lines, string.format("  %s - %s", ex.id, ex.title))
+  vim.api.nvim_create_user_command("CadenceNext", function()
+    local ok, info_or_err = cadence.next()
+    if not ok then
+      emit(cadence, "Cadence: " .. tostring(info_or_err), vim.log.levels.ERROR)
+      return
     end
-    emit(cadence, table.concat(lines, "\n"), vim.log.levels.INFO)
+    emit(cadence, M.format_exercise_start(info_or_err), vim.log.levels.INFO)
   end, {
     nargs = 0,
     force = true,
+    desc = "Start the next Cadence exercise",
+  })
+
+  vim.api.nvim_create_user_command("CadenceList", function(opts)
+    local filter = opts.args ~= "" and { topic = opts.args } or nil
+    local exercises = cadence.list_exercises(filter)
+    local lines = { filter and ("Cadence exercises (" .. filter.topic .. "):") or "Cadence exercises:" }
+    for _, ex in ipairs(exercises) do
+      table.insert(lines, string.format("  [%s] %s - %s", ex.topic, ex.id, ex.title))
+    end
+    emit(cadence, table.concat(lines, "\n"), vim.log.levels.INFO)
+  end, {
+    nargs = "?",
+    force = true,
+    complete = function(arg_lead)
+      local matches = {}
+      for _, entry in ipairs(cadence.topics()) do
+        if arg_lead == "" or entry.topic:sub(1, #arg_lead) == arg_lead then
+          table.insert(matches, entry.topic)
+        end
+      end
+      return matches
+    end,
     desc = "List available Cadence exercises",
   })
 end

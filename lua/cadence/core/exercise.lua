@@ -13,6 +13,21 @@ local VALID_OPERATION_KINDS = {
   ex_command = true,
 }
 
+local VALID_STAGES = {
+  native = true,
+  user_config = true,
+  automation = true,
+  custom = true,
+}
+
+local VALID_EXERCISE_KINDS = {
+  focused = true,
+  applied = true,
+  combined = true,
+  challenge = true,
+  review = true,
+}
+
 local function copy_array(items)
   local result = {}
   for i = 1, #items do
@@ -70,9 +85,15 @@ local function validate_expected_operation(spec, index, errors)
     if not is_non_empty_string(spec.key) then
       table.insert(errors, "expected_operations[" .. index .. "] motion requires non-empty key")
     end
+    if spec.count ~= nil and (type(spec.count) ~= "number" or math.floor(spec.count) ~= spec.count or spec.count < 1) then
+      table.insert(errors, "expected_operations[" .. index .. "] count must be an integer >= 1")
+    end
   elseif spec.kind == "operator_motion" then
     if not is_non_empty_string(spec.operator) or not is_non_empty_string(spec.motion) then
       table.insert(errors, "expected_operations[" .. index .. "] operator_motion requires operator and motion")
+    end
+    if spec.count ~= nil and (type(spec.count) ~= "number" or math.floor(spec.count) ~= spec.count or spec.count < 1) then
+      table.insert(errors, "expected_operations[" .. index .. "] count must be an integer >= 1")
     end
   elseif spec.kind == "operator_text_object" then
     if not is_non_empty_string(spec.operator) or not is_non_empty_string(spec.text_object) then
@@ -142,6 +163,44 @@ function M.validate(definition)
   local evaluation_mode = definition.evaluation_mode or "outcome"
   if not VALID_EVALUATION_MODES[evaluation_mode] then
     table.insert(errors, "evaluation_mode must be 'outcome' or 'skill'")
+  end
+
+  local stage = definition.stage or "native"
+  if not VALID_STAGES[stage] then
+    table.insert(errors, "stage must be native, user_config, automation, or custom")
+  end
+
+  local topic = definition.topic or "general"
+  if not is_non_empty_string(topic) then
+    table.insert(errors, "topic must be a non-empty string")
+  end
+
+  local kind = definition.kind or "focused"
+  if not VALID_EXERCISE_KINDS[kind] then
+    table.insert(errors, "kind must be focused, applied, combined, challenge, or review")
+  end
+
+  local difficulty = definition.difficulty or 1
+  if type(difficulty) ~= "number" or math.floor(difficulty) ~= difficulty or difficulty < 1 or difficulty > 5 then
+    table.insert(errors, "difficulty must be an integer between 1 and 5")
+  end
+
+  local skills = {}
+  if definition.skills ~= nil then
+    if not is_string_array(definition.skills, true) then
+      table.insert(errors, "skills must be an array of strings")
+    else
+      skills = copy_array(definition.skills)
+    end
+  end
+
+  local hints = {}
+  if definition.hints ~= nil then
+    if not is_string_array(definition.hints, true) then
+      table.insert(errors, "hints must be an array of strings")
+    else
+      hints = copy_array(definition.hints)
+    end
   end
 
   local initial = definition.initial_state
@@ -224,6 +283,12 @@ function M.validate(definition)
     id = definition.id,
     title = definition.title,
     description = definition.description or "",
+    stage = stage,
+    topic = topic,
+    kind = kind,
+    difficulty = difficulty,
+    skills = skills,
+    hints = hints,
     evaluation_mode = evaluation_mode,
     initial_state = {
       lines = initial_lines,

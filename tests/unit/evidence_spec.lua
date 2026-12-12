@@ -156,4 +156,21 @@ describe("evaluation.evidence", function()
     assert.equal(ex_summary.operations[1].kind, "ex_command")
     assert.equal(ex_summary.operations[1].cmdline, "s/beta/BETA/")
   end)
+
+  it("tracks count-prefixed motions while preserving 0 as line-start motion", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "3", typed = "3", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "j", typed = "j", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "0", typed = "0", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    assert.equal(#summary.operations, 2)
+    assert.equal(summary.operations[1].kind, "motion")
+    assert.equal(summary.operations[1].key, "j")
+    assert.equal(summary.operations[1].count, 3)
+    assert.equal(summary.operations[2].kind, "motion")
+    assert.equal(summary.operations[2].key, "0")
+    assert.equal(summary.operations[2].count, nil)
+  end)
 end)

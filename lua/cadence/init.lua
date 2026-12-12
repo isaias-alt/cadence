@@ -1,8 +1,9 @@
 local version = require("cadence.integration.neovim.version")
 local adapter_mod = require("cadence.integration.neovim.adapter")
 local session_mod = require("cadence.core.session")
+local registry_mod = require("cadence.core.registry")
 local evaluator_mod = require("cadence.evaluation.evaluator")
-local seed_exercises = require("cadence.exercises.seed")
+local exercise_loader = require("cadence.exercises.loader")
 local commands = require("cadence.interface.neovim.commands")
 local ui = require("cadence.interface.neovim.ui")
 
@@ -13,19 +14,7 @@ local notify_enabled = true
 local ui_enabled = true
 local adapter = nil
 local session = nil
-local registry_order = {}
-local registry_by_id = {}
-
-local function register_exercise_list(items)
-  for _, definition in ipairs(items) do
-    if type(definition) == "table" and type(definition.id) == "string" and definition.id ~= "" then
-      if not registry_by_id[definition.id] then
-        table.insert(registry_order, definition.id)
-      end
-      registry_by_id[definition.id] = definition
-    end
-  end
-end
+local registry = nil
 
 local function ensure_initialized()
   if initialized then
@@ -53,11 +42,37 @@ function M.setup(opts)
 
   notify_enabled = opts.notify ~= false
   ui_enabled = opts.ui ~= false
-  registry_order = {}
-  registry_by_id = {}
-  register_exercise_list(seed_exercises.list())
+  registry = registry_mod.new()
+
+  if opts.load_core ~= false then
+    local core_ok, core_defs = exercise_loader.load_core()
+    if not core_ok then
+      return false, core_defs
+    end
+    local reg_ok, reg_err = registry:register_many(core_defs)
+    if not reg_ok then
+      return false, reg_err
+    end
+  end
+
+  if type(opts.exercise_files) == "table" then
+    for _, path in ipairs(opts.exercise_files) do
+      local load_ok, defs_or_err = exercise_loader.load_file(path)
+      if not load_ok then
+        return false, defs_or_err
+      end
+      local reg_ok, reg_err = registry:register_many(defs_or_err, { replace = true })
+      if not reg_ok then
+        return false, reg_err
+      end
+    end
+  end
+
   if type(opts.exercises) == "table" then
-    register_exercise_list(opts.exercises)
+    local reg_ok, reg_err = registry:register_many(opts.exercises, { replace = true })
+    if not reg_ok then
+      return false, reg_err
+    end
   end
 
   adapter = adapter_mod.new()
@@ -71,13 +86,30 @@ function M.setup(opts)
   return true
 end
 
-function M.list_exercises()
-  ensure_initialized()
-  local list = {}
-  for _, id in ipairs(registry_order) do
-    table.insert(list, registry_by_id[id])
+function M.register_exercise(definition, opts)
+  local ready, init_err = ensure_initialized()
+  if not ready then
+    return false, init_err
   end
-  return list
+  return registry:register(definition, opts)
+end
+
+function M.list_exercises(filter)
+  ensure_initialized()
+  return registry:list(filter)
+end
+
+function M.topics()
+  ensure_initialized()
+  return registry:topics()
+end
+
+function M.current_exercise()
+  if not session then
+    return nil
+  end
+  local active = session:current()
+  return active and active.exercise or nil
 end
 
 function M.start(exercise_or_id)
@@ -88,10 +120,9 @@ function M.start(exercise_or_id)
 
   local definition = nil
   if exercise_or_id == nil then
-    local first_id = registry_order[1]
-    definition = first_id and registry_by_id[first_id] or nil
+    definition = registry:next_after(nil)
   elseif type(exercise_or_id) == "string" then
-    definition = registry_by_id[exercise_or_id]
+    definition = registry:get(exercise_or_id)
     if not definition then
       return false, "unknown exercise id: " .. exercise_or_id
     end
@@ -111,6 +142,26 @@ function M.start(exercise_or_id)
     ui.render_banner(adapter.exercise_buf(), info_or_err)
   end
   return ok, info_or_err
+end
+
+function M.next()
+  local ready, init_err = ensure_initialized()
+  if not ready then
+    return false, init_err
+  end
+
+  local current = session:current()
+  local ref = current and current.exercise or session:last_exercise()
+  local next_ex = registry:next_after(ref and ref.id or nil)
+  if not next_ex then
+    return false, "no next exercise available"
+  end
+
+  if session:status() == "active" then
+    session:cancel()
+  end
+
+  return M.start(next_ex)
 end
 
 function M.check()
@@ -172,8 +223,7 @@ function M.reset()
   ui_enabled = true
   adapter = nil
   session = nil
-  registry_order = {}
-  registry_by_id = {}
+  registry = nil
 end
 
 return M

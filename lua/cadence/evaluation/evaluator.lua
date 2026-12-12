@@ -27,10 +27,22 @@ local function operation_matches(observed, expected)
     return false
   end
   if expected.kind == "motion" then
-    return observed.key == expected.key
+    if observed.key ~= expected.key then
+      return false
+    end
+    if expected.count ~= nil and observed.count ~= expected.count then
+      return false
+    end
+    return true
   end
   if expected.kind == "operator_motion" then
-    return observed.operator == expected.operator and observed.motion == expected.motion
+    if observed.operator ~= expected.operator or observed.motion ~= expected.motion then
+      return false
+    end
+    if expected.count ~= nil and observed.count ~= expected.count then
+      return false
+    end
+    return true
   end
   if expected.kind == "operator_text_object" then
     return observed.operator == expected.operator and observed.text_object == expected.text_object

@@ -163,6 +163,7 @@ function M.analyze(raw_events, conflicts)
   local pending_op = nil
   local pending_visual = nil
   local pending_motion_prefix = nil
+  local pending_count = ""
   local expecting_register = false
   local blackhole_pending = false
   local dot_active = false
@@ -202,6 +203,7 @@ function M.analyze(raw_events, conflicts)
         kind = "operator_text_object",
         operator = op.operator,
         text_object = text_object,
+        count = op.count,
         certainty = certainty,
         via_mapping = op.via_mapping,
         via_dot = op.via_dot,
@@ -213,6 +215,7 @@ function M.analyze(raw_events, conflicts)
         kind = "operator_motion",
         operator = op.operator,
         motion = table.concat(motion_keys),
+        count = op.count,
         certainty = certainty,
         via_mapping = op.via_mapping,
         via_dot = op.via_dot,
@@ -250,8 +253,11 @@ function M.analyze(raw_events, conflicts)
       if ev.in_exercise_buf ~= false then
         if is_operator_pending_mode(ev.to) then
           pending_motion_prefix = nil
+          local op_count = pending_count ~= "" and tonumber(pending_count) or nil
+          pending_count = ""
           pending_op = {
             operator = ev.operator,
+            count = op_count,
             keys = {},
             had_blackhole = blackhole_pending,
             via_dot = dot_active,
@@ -268,6 +274,7 @@ function M.analyze(raw_events, conflicts)
 
         if VISUAL_MODES[ev.to] then
           pending_motion_prefix = nil
+          pending_count = ""
           pending_visual = { mode = ev.to, keys = {} }
         elseif VISUAL_MODES[ev.from] and not VISUAL_MODES[ev.to] then
           pending_visual = nil
@@ -356,28 +363,42 @@ function M.analyze(raw_events, conflicts)
           elseif ev.key == '"' then
             expecting_register = true
             pending_motion_prefix = nil
+            pending_count = ""
           elseif pending_motion_prefix then
             local prefix = pending_motion_prefix
             pending_motion_prefix = nil
+            local motion_count = pending_count ~= "" and tonumber(pending_count) or nil
+            pending_count = ""
             if ev.key ~= "<Esc>" and ev.key ~= "<C-c>" then
               if prefix ~= "g" or G_MOTIONS[ev.key] then
                 table.insert(operations, {
                   kind = "motion",
                   key = prefix .. ev.key,
+                  count = motion_count,
                   certainty = dot_active and "inferred" or "direct",
                   via_mapping = active_mapping_typed,
                 })
               end
             end
+          elseif pending_count == "" and ev.key:match("^[1-9]$") then
+            pending_count = ev.key
+          elseif pending_count ~= "" and ev.key:match("^[0-9]$") then
+            pending_count = pending_count .. ev.key
           elseif TWO_KEY_MOTION_PREFIXES[ev.key] then
             pending_motion_prefix = ev.key
           elseif SINGLE_MOTIONS[ev.key] then
+            local motion_count = pending_count ~= "" and tonumber(pending_count) or nil
+            pending_count = ""
             table.insert(operations, {
               kind = "motion",
               key = ev.key,
+              count = motion_count,
               certainty = dot_active and "inferred" or "direct",
               via_mapping = active_mapping_typed,
             })
+          elseif ev.key == "<Esc>" or ev.key == "<C-c>" then
+            pending_count = ""
+            pending_motion_prefix = nil
           end
         end
       end
