@@ -173,4 +173,42 @@ describe("evaluation.evidence", function()
     assert.equal(summary.operations[2].key, "0")
     assert.equal(summary.operations[2].count, nil)
   end)
+
+  it("attributes search, replace_char, named register yank, and paste operations", function()
+    local search_summary = evidence.analyze({
+      { kind = "cmdline_leave", cmdtype = "/", cmdline = "target", abort = false, in_exercise_buf = true },
+    }, {})
+    assert.equal(search_summary.operations[1].kind, "search")
+    assert.equal(search_summary.operations[1].direction, "/")
+    assert.equal(search_summary.operations[1].pattern, "target")
+
+    local replace_summary = evidence.analyze({
+      { kind = "on_key", key = "r", typed = "r", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "c", typed = "c", typed_empty = false, mode = "R", exec = "", in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 2, start_row = 0, start_col = 0, old_end_row = 0, old_end_col = 1, new_end_row = 0, new_end_col = 1 },
+    }, {})
+    assert.equal(replace_summary.operations[1].kind, "replace_char")
+    assert.equal(replace_summary.operations[1].char, "c")
+
+    local reg_summary = evidence.analyze({
+      { kind = "on_key", key = '"', typed = '"', typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "a", typed = "a", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "y", typed = "y", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "no", operator = "y", in_exercise_buf = true },
+      { kind = "on_key", key = "i", typed = "i", typed_empty = false, mode = "no", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "w", typed = "w", typed_empty = false, mode = "no", exec = "", in_exercise_buf = true },
+      { kind = "text_yank", operator = "y", regname = "a", regtype = "v", visual = false, in_exercise_buf = true },
+      { kind = "mode_changed", from = "no", to = "n", operator = "y", in_exercise_buf = true },
+      { kind = "on_key", key = '"', typed = '"', typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "a", typed = "a", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "p", typed = "p", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 3, start_row = 1, start_col = 0, old_end_row = 0, old_end_col = 0, new_end_row = 0, new_end_col = 5 },
+    }, {})
+    assert.equal(#reg_summary.operations, 2)
+    assert.equal(reg_summary.operations[1].kind, "operator_text_object")
+    assert.equal(reg_summary.operations[1].register, "a")
+    assert.equal(reg_summary.operations[2].kind, "register_op")
+    assert.equal(reg_summary.operations[2].operator, "p")
+    assert.equal(reg_summary.operations[2].register, "a")
+  end)
 end)

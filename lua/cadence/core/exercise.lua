@@ -11,6 +11,9 @@ local VALID_OPERATION_KINDS = {
   operator_text_object = true,
   visual_operator = true,
   ex_command = true,
+  search = true,
+  replace_char = true,
+  register_op = true,
 }
 
 local VALID_STAGES = {
@@ -103,9 +106,30 @@ local function validate_expected_operation(spec, index, errors)
     if not is_non_empty_string(spec.operator) then
       table.insert(errors, "expected_operations[" .. index .. "] visual_operator requires operator")
     end
+    if spec.visual_mode ~= nil and not is_non_empty_string(spec.visual_mode) then
+      table.insert(errors, "expected_operations[" .. index .. "] visual_mode must be a non-empty string")
+    end
   elseif spec.kind == "ex_command" then
     if not is_non_empty_string(spec.pattern) then
       table.insert(errors, "expected_operations[" .. index .. "] ex_command requires pattern")
+    end
+  elseif spec.kind == "search" then
+    if spec.direction ~= nil and spec.direction ~= "/" and spec.direction ~= "?" then
+      table.insert(errors, "expected_operations[" .. index .. "] search direction must be '/' or '?'")
+    end
+    if spec.pattern ~= nil and type(spec.pattern) ~= "string" then
+      table.insert(errors, "expected_operations[" .. index .. "] search pattern must be a string")
+    end
+  elseif spec.kind == "replace_char" then
+    if spec.char ~= nil and not is_non_empty_string(spec.char) then
+      table.insert(errors, "expected_operations[" .. index .. "] replace_char char must be a non-empty string")
+    end
+  elseif spec.kind == "register_op" then
+    if spec.operator ~= nil and not is_non_empty_string(spec.operator) then
+      table.insert(errors, "expected_operations[" .. index .. "] register_op operator must be a non-empty string")
+    end
+    if spec.register ~= nil and type(spec.register) ~= "string" then
+      table.insert(errors, "expected_operations[" .. index .. "] register_op register must be a string")
     end
   end
 end

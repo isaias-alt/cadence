@@ -25,6 +25,23 @@ local function cursor_equal(actual, expected)
 end
 
 local function operation_matches(observed, expected)
+  if expected.kind == "register_op" then
+    local is_reg_capable = observed.kind == "register_op"
+      or observed.kind == "operator_motion"
+      or observed.kind == "operator_text_object"
+      or observed.kind == "visual_operator"
+    if not is_reg_capable then
+      return false
+    end
+    if expected.operator ~= nil and observed.operator ~= expected.operator then
+      return false
+    end
+    if expected.register ~= nil and observed.register ~= expected.register then
+      return false
+    end
+    return true
+  end
+
   if observed.kind ~= expected.kind then
     return false
   end
@@ -53,6 +70,9 @@ local function operation_matches(observed, expected)
     if observed.operator ~= expected.operator then
       return false
     end
+    if expected.visual_mode ~= nil and observed.visual_mode ~= expected.visual_mode then
+      return false
+    end
     if expected.text_object ~= nil then
       return observed.text_object == expected.text_object
     end
@@ -60,6 +80,21 @@ local function operation_matches(observed, expected)
   end
   if expected.kind == "ex_command" then
     return type(observed.cmdline) == "string" and observed.cmdline:find(expected.pattern) ~= nil
+  end
+  if expected.kind == "search" then
+    if expected.direction ~= nil and observed.direction ~= expected.direction then
+      return false
+    end
+    if expected.pattern ~= nil and observed.pattern ~= expected.pattern then
+      return false
+    end
+    return true
+  end
+  if expected.kind == "replace_char" then
+    if expected.char ~= nil and observed.char ~= expected.char then
+      return false
+    end
+    return true
   end
   return false
 end

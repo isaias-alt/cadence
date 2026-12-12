@@ -164,7 +164,10 @@ function M.analyze(raw_events, conflicts)
   local pending_visual = nil
   local pending_motion_prefix = nil
   local pending_count = ""
+  local pending_replace_char = false
+  local pending_replace_candidate = nil
   local expecting_register = false
+  local selected_register = nil
   local blackhole_pending = false
   local dot_active = false
   local active_mapping_typed = nil
@@ -203,6 +206,7 @@ function M.analyze(raw_events, conflicts)
         kind = "operator_text_object",
         operator = op.operator,
         text_object = text_object,
+        register = op.register or "",
         count = op.count,
         certainty = certainty,
         via_mapping = op.via_mapping,
@@ -215,6 +219,7 @@ function M.analyze(raw_events, conflicts)
         kind = "operator_motion",
         operator = op.operator,
         motion = table.concat(motion_keys),
+        register = op.register or "",
         count = op.count,
         certainty = certainty,
         via_mapping = op.via_mapping,
@@ -247,16 +252,25 @@ function M.analyze(raw_events, conflicts)
             cmdline = ev.cmdline,
             certainty = "direct",
           })
+        elseif ev.cmdtype == "/" or ev.cmdtype == "?" then
+          table.insert(operations, {
+            kind = "search",
+            direction = ev.cmdtype,
+            pattern = ev.cmdline,
+            certainty = "direct",
+          })
         end
       end
     elseif ev.kind == "mode_changed" then
       if ev.in_exercise_buf ~= false then
         if is_operator_pending_mode(ev.to) then
           pending_motion_prefix = nil
+          pending_replace_char = false
           local op_count = pending_count ~= "" and tonumber(pending_count) or nil
           pending_count = ""
           pending_op = {
             operator = ev.operator,
+            register = selected_register or "",
             count = op_count,
             keys = {},
             had_blackhole = blackhole_pending,
@@ -267,6 +281,7 @@ function M.analyze(raw_events, conflicts)
             saw_bytes = false,
             aborted = false,
           }
+          selected_register = nil
           blackhole_pending = false
         elseif is_operator_pending_mode(ev.from) and not is_operator_pending_mode(ev.to) then
           finalize_pending_op(ev.to)
@@ -274,6 +289,7 @@ function M.analyze(raw_events, conflicts)
 
         if VISUAL_MODES[ev.to] then
           pending_motion_prefix = nil
+          pending_replace_char = false
           pending_count = ""
           pending_visual = { mode = ev.to, keys = {} }
         elseif VISUAL_MODES[ev.from] and not VISUAL_MODES[ev.to] then
@@ -284,6 +300,9 @@ function M.analyze(raw_events, conflicts)
       if ev.in_exercise_buf ~= false then
         if pending_op then
           pending_op.saw_yank = true
+          if ev.regname ~= nil then
+            pending_op.register = ev.regname
+          end
         elseif ev.visual and pending_visual then
           local visual_keys = {}
           for i = 1, #pending_visual.keys - 1 do
@@ -292,6 +311,8 @@ function M.analyze(raw_events, conflicts)
           table.insert(operations, {
             kind = "visual_operator",
             operator = ev.operator,
+            visual_mode = pending_visual.mode,
+            register = ev.regname or "",
             text_object = extract_text_object(visual_keys),
             certainty = "direct",
           })
@@ -301,6 +322,16 @@ function M.analyze(raw_events, conflicts)
       stats.buffer_mutations = stats.buffer_mutations + 1
       if pending_op then
         pending_op.saw_bytes = true
+      end
+      if pending_replace_candidate then
+        local candidate = pending_replace_candidate
+        pending_replace_candidate = nil
+        table.insert(operations, {
+          kind = "replace_char",
+          char = candidate.char,
+          certainty = candidate.via_dot and "inferred" or "direct",
+          via_mapping = candidate.via_mapping,
+        })
       end
       if opaque_active then
         degrade_confidence("low", "opaque_lua_callback")
@@ -348,7 +379,17 @@ function M.analyze(raw_events, conflicts)
           pending_op.via_macro = ev.exec
         end
 
-        if is_operator_pending_mode(ev.mode) and pending_op then
+        if pending_replace_char and (ev.mode == "R" or ev.mode == "n") then
+          pending_replace_char = false
+          pending_count = ""
+          if ev.key ~= "<Esc>" and ev.key ~= "<C-c>" then
+            pending_replace_candidate = {
+              char = ev.key,
+              via_dot = dot_active,
+              via_mapping = active_mapping_typed,
+            }
+          end
+        elseif is_operator_pending_mode(ev.mode) and pending_op then
           if ev.key == "<Esc>" or ev.key == "<C-c>" then
             pending_op.aborted = true
           else
@@ -359,11 +400,28 @@ function M.analyze(raw_events, conflicts)
         elseif ev.mode == "n" then
           if expecting_register then
             expecting_register = false
+            selected_register = ev.key
             blackhole_pending = ev.key == "_"
           elseif ev.key == '"' then
             expecting_register = true
             pending_motion_prefix = nil
             pending_count = ""
+          elseif ev.key == "r" then
+            pending_replace_char = true
+            pending_motion_prefix = nil
+            selected_register = nil
+          elseif ev.key == "p" or ev.key == "P" then
+            local reg = selected_register or ""
+            selected_register = nil
+            blackhole_pending = false
+            pending_count = ""
+            table.insert(operations, {
+              kind = "register_op",
+              operator = ev.key,
+              register = reg,
+              certainty = dot_active and "inferred" or "direct",
+              via_mapping = active_mapping_typed,
+            })
           elseif pending_motion_prefix then
             local prefix = pending_motion_prefix
             pending_motion_prefix = nil

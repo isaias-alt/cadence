@@ -6,6 +6,10 @@ local CORE_MODULES = {
   "exercises/core/line_navigation.lua",
   "exercises/core/operators.lua",
   "exercises/core/text_objects.lua",
+  "exercises/core/visual_editing.lua",
+  "exercises/core/search_navigation.lua",
+  "exercises/core/replacement.lua",
+  "exercises/core/registers.lua",
   "exercises/core/combined.lua",
 }
 
