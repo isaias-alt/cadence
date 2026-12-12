@@ -3,6 +3,7 @@ local M = {}
 local VALID_EVALUATION_MODES = {
   outcome = true,
   skill = true,
+  workflow = true,
 }
 
 local VALID_OPERATION_KINDS = {
@@ -245,7 +246,7 @@ function M.validate(definition)
 
   local evaluation_mode = definition.evaluation_mode or "outcome"
   if not VALID_EVALUATION_MODES[evaluation_mode] then
-    table.insert(errors, "evaluation_mode must be 'outcome' or 'skill'")
+    table.insert(errors, "evaluation_mode must be 'outcome', 'skill', or 'workflow'")
   end
 
   local stage = definition.stage or "native"
@@ -352,8 +353,8 @@ function M.validate(definition)
     end
   end
 
-  if evaluation_mode == "skill" and #expected_operations == 0 then
-    table.insert(errors, "skill exercises require at least one expected operation")
+  if (evaluation_mode == "skill" or evaluation_mode == "workflow") and #expected_operations == 0 then
+    table.insert(errors, evaluation_mode .. " exercises require at least one expected operation")
   end
 
   local relevant_keys = validate_relevant_keys(definition.relevant_keys, errors)

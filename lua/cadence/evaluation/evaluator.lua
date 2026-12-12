@@ -119,7 +119,28 @@ local function match_expected_operations(observed_ops, expected_ops)
   return all_matched, matched
 end
 
-local function build_feedback(status, outcome, operation_status, confidence, reasons)
+local function match_workflow_operations(observed_ops, expected_ops)
+  local matched = {}
+  local cursor = 1
+  for _, expected in ipairs(expected_ops) do
+    local found = nil
+    for i = cursor, #observed_ops do
+      if operation_matches(observed_ops[i], expected) then
+        found = observed_ops[i]
+        cursor = i + 1
+        break
+      end
+    end
+    if found then
+      table.insert(matched, found)
+    else
+      return false, matched
+    end
+  end
+  return true, matched
+end
+
+local function build_feedback(status, outcome, operation_status, confidence, reasons, in_order)
   local messages = {}
 
   if not outcome.buf_valid then
@@ -144,7 +165,11 @@ local function build_feedback(status, outcome, operation_status, confidence, rea
       table.insert(messages, "Target state achieved; operation attribution relied on inferred evidence.")
     end
   elseif status == "partially_successful" then
-    table.insert(messages, "Target state achieved, but the expected operation was not observed.")
+    if in_order == false then
+      table.insert(messages, "Target state achieved, but workflow operations were not performed in the required sequence.")
+    else
+      table.insert(messages, "Target state achieved, but the expected operation was not observed.")
+    end
   elseif status == "inconclusive" then
     table.insert(messages, "Target state achieved, but operation attribution is inconclusive due to low evidence confidence.")
   elseif operation_status == "matched" then
@@ -194,8 +219,20 @@ function M.evaluate(exercise, initial_snapshot, final_snapshot, evidence_summary
 
   local operation_status = "not_required"
   local matched_operations = {}
+  local in_order = nil
 
-  if exercise.evaluation_mode == "skill" and #exercise.expected_operations > 0 then
+  if exercise.evaluation_mode == "workflow" and #exercise.expected_operations > 0 then
+    local seq_matched, found = match_workflow_operations(summary.operations, exercise.expected_operations)
+    matched_operations = found
+    in_order = seq_matched
+    if seq_matched then
+      operation_status = "matched"
+    elseif summary.confidence == "low" then
+      operation_status = "inconclusive"
+    else
+      operation_status = "unmatched"
+    end
+  elseif exercise.evaluation_mode == "skill" and #exercise.expected_operations > 0 then
     local all_matched, found = match_expected_operations(summary.operations, exercise.expected_operations)
     matched_operations = found
     if all_matched then
@@ -234,6 +271,7 @@ function M.evaluate(exercise, initial_snapshot, final_snapshot, evidence_summary
 
   local operation = {
     status = operation_status,
+    in_order = in_order,
     expected = exercise.expected_operations,
     matched_operations = matched_operations,
   }
@@ -257,7 +295,7 @@ function M.evaluate(exercise, initial_snapshot, final_snapshot, evidence_summary
     evidence_confidence = summary.confidence,
     confidence_reasons = summary.confidence_reasons,
     evidence_summary = summary,
-    feedback = build_feedback(status, outcome, operation_status, summary.confidence, summary.confidence_reasons),
+    feedback = build_feedback(status, outcome, operation_status, summary.confidence, summary.confidence_reasons, in_order),
   }
 end
 
