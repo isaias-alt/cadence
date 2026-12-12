@@ -107,4 +107,24 @@ describe("core.progress", function()
     assert.equal(summary.exercises_completed, 0)
     assert.deep_equal(summary.weak_areas, { "basic_navigation" })
   end)
+
+  it("recommends review exercises based on weak skills and failures, favoring alternate context", function()
+    local prog = progress_mod.new(nil)
+    local exercises = {
+      { id = "nav-vertical-j", skills = { "basic_navigation" } },
+      { id = "nav-count-3j", skills = { "basic_navigation" } },
+      { id = "delete-word-dw", skills = { "operators" } },
+    }
+
+    assert.deep_equal(prog:recommend_review(exercises), {})
+
+    prog:record_attempt(exercises[1], make_result("nav-vertical-j", "unsuccessful", "high"))
+    prog:record_attempt(exercises[1], make_result("nav-vertical-j", "partially_successful", "high"))
+    prog:record_attempt(exercises[3], make_result("delete-word-dw", "successful", "high"))
+
+    local recs = prog:recommend_review(exercises)
+    assert.truthy(#recs >= 2)
+    assert.equal(recs[1].exercise.id, "nav-count-3j")
+    assert.equal(recs[2].exercise.id, "nav-vertical-j")
+  end)
 end)

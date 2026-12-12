@@ -1,3 +1,5 @@
+local scoring = require("cadence.evaluation.scoring")
+
 local M = {}
 
 local function lines_equal(actual, expected)
@@ -195,21 +197,28 @@ function M.evaluate(exercise, initial_snapshot, final_snapshot, evidence_summary
     actual_mode = final_snapshot and final_snapshot.mode or nil,
   }
 
+  local operation = {
+    status = operation_status,
+    expected = exercise.expected_operations,
+    matched_operations = matched_operations,
+  }
+
+  local precision = {
+    undo_count = summary.stats.undo_count,
+    external_mutations = summary.stats.external_mutations,
+    buffer_mutations = summary.stats.buffer_mutations,
+    initial_lines_count = initial_snapshot and initial_snapshot.lines and #initial_snapshot.lines or 0,
+  }
+
+  local score = scoring.score(exercise, outcome, operation, precision, summary)
+
   return {
     exercise_id = exercise.id,
     status = status,
+    score = score,
     outcome = outcome,
-    operation = {
-      status = operation_status,
-      expected = exercise.expected_operations,
-      matched_operations = matched_operations,
-    },
-    precision = {
-      undo_count = summary.stats.undo_count,
-      external_mutations = summary.stats.external_mutations,
-      buffer_mutations = summary.stats.buffer_mutations,
-      initial_lines_count = initial_snapshot and initial_snapshot.lines and #initial_snapshot.lines or 0,
-    },
+    operation = operation,
+    precision = precision,
     evidence_confidence = summary.confidence,
     confidence_reasons = summary.confidence_reasons,
     evidence_summary = summary,

@@ -117,13 +117,15 @@ end
 function M.show_result(result)
   M.close_result()
 
+  local score_suffix = result.score and string.format("  score=%d/100", result.score.total) or ""
   local lines = {
     string.format("Cadence [%s] %s", result.exercise_id, result.status),
     string.format(
-      "outcome=%s  operation=%s  confidence=%s",
+      "outcome=%s  operation=%s  confidence=%s%s",
       result.outcome.correct and "ok" or "fail",
       result.operation.status,
-      result.evidence_confidence
+      result.evidence_confidence,
+      score_suffix
     ),
   }
   for _, line in ipairs(result.feedback or {}) do

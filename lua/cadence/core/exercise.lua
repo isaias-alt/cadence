@@ -130,6 +130,63 @@ local function validate_relevant_keys(relevant_keys, errors)
   return normalized
 end
 
+local function validate_scoring(scoring, errors)
+  if scoring == nil then
+    return nil
+  end
+  if type(scoring) ~= "table" then
+    table.insert(errors, "scoring must be a table")
+    return nil
+  end
+
+  local normalized = {}
+
+  if scoring.weights ~= nil then
+    if type(scoring.weights) ~= "table" then
+      table.insert(errors, "scoring.weights must be a table")
+    else
+      local weights = {}
+      local total = 0
+      for _, key in ipairs({ "outcome", "operation", "precision", "efficiency" }) do
+        local v = scoring.weights[key]
+        if v ~= nil then
+          if type(v) ~= "number" or v < 0 then
+            table.insert(errors, "scoring.weights." .. key .. " must be a number >= 0")
+          else
+            weights[key] = v
+            total = total + v
+          end
+        end
+      end
+      if total <= 0 then
+        table.insert(errors, "scoring.weights must sum to a positive number")
+      else
+        normalized.weights = weights
+      end
+    end
+  end
+
+  if scoring.expected_operation_count ~= nil then
+    local n = scoring.expected_operation_count
+    if type(n) ~= "number" or math.floor(n) ~= n or n < 1 then
+      table.insert(errors, "scoring.expected_operation_count must be an integer >= 1")
+    else
+      normalized.expected_operation_count = n
+    end
+  end
+
+  if scoring.expected_buffer_mutations ~= nil then
+    local n = scoring.expected_buffer_mutations
+    if type(n) ~= "number" or math.floor(n) ~= n or n < 0 then
+      table.insert(errors, "scoring.expected_buffer_mutations must be an integer >= 0")
+    else
+      normalized.expected_buffer_mutations = n
+    end
+  end
+
+  return normalized
+end
+
 local function copy_operations(operations)
   local copied = {}
   for i = 1, #operations do
@@ -274,6 +331,7 @@ function M.validate(definition)
   end
 
   local relevant_keys = validate_relevant_keys(definition.relevant_keys, errors)
+  local scoring = validate_scoring(definition.scoring, errors)
 
   if #errors > 0 then
     return false, errors
@@ -290,6 +348,7 @@ function M.validate(definition)
     skills = skills,
     hints = hints,
     evaluation_mode = evaluation_mode,
+    scoring = scoring,
     initial_state = {
       lines = initial_lines,
       cursor = initial_cursor,

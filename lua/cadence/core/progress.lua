@@ -87,6 +87,7 @@ function M.new(store, opts)
       outcome_correct = result.outcome and result.outcome.correct == true or false,
       operation_status = result.operation and result.operation.status or "not_required",
       evidence_confidence = result.evidence_confidence or "low",
+      score = result.score and result.score.total or nil,
       skills = copy_array(exercise and exercise.skills or {}),
       undo_count = result.precision and result.precision.undo_count or 0,
       buffer_mutations = result.precision and result.precision.buffer_mutations or 0,
@@ -243,6 +244,101 @@ function M.new(store, opts)
       skills = skills,
       weak_areas = weak_areas,
     }
+  end
+
+  function progress:recommend_review(exercises, opts)
+    opts = opts or {}
+    if #attempts == 0 or type(exercises) ~= "table" or #exercises == 0 then
+      return {}
+    end
+
+    local summary = self:summary()
+    local weak_set = {}
+    for _, skill in ipairs(summary.weak_areas) do
+      weak_set[skill] = true
+    end
+
+    local last_exercise_by_skill = {}
+    for _, attempt in ipairs(attempts) do
+      for _, skill in ipairs(attempt.skills or {}) do
+        last_exercise_by_skill[skill] = attempt.exercise_id
+      end
+    end
+
+    local candidates = {}
+
+    for _, ex in ipairs(exercises) do
+      local stats = self:exercise_stats(ex.id)
+      local priority = 0
+      local reasons = {}
+
+      local hits_weak_skill = false
+      local is_alternate_weak_context = false
+      for _, skill in ipairs(ex.skills or {}) do
+        if weak_set[skill] then
+          hits_weak_skill = true
+          priority = priority + 40
+          table.insert(reasons, "reinforces weak skill: " .. skill)
+          if last_exercise_by_skill[skill] ~= ex.id then
+            is_alternate_weak_context = true
+          end
+        end
+      end
+
+      if hits_weak_skill and is_alternate_weak_context then
+        priority = priority + 45
+        table.insert(reasons, "alternate context for weak skill")
+      end
+
+      local failed_attempts = stats.unsuccessful + stats.partially_successful
+      if failed_attempts > 0 and stats.last_status ~= "successful" then
+        priority = priority + 30 + math.min(10, failed_attempts * 5)
+        table.insert(reasons, "previous unsuccessful or partial attempt")
+      end
+
+      local ex_attempts = self:attempts(ex.id)
+      local score_sum = 0
+      local score_count = 0
+      for _, attempt in ipairs(ex_attempts) do
+        if type(attempt.score) == "number" then
+          score_sum = score_sum + attempt.score
+          score_count = score_count + 1
+        end
+      end
+      if score_count > 0 then
+        local avg_score = score_sum / score_count
+        if avg_score < 80 then
+          priority = priority + 15
+          table.insert(reasons, "low average score")
+        end
+      end
+
+      if priority > 0 then
+        table.insert(candidates, {
+          exercise = ex,
+          priority = priority,
+          reasons = reasons,
+        })
+      end
+    end
+
+    table.sort(candidates, function(a, b)
+      if a.priority ~= b.priority then
+        return a.priority > b.priority
+      end
+      return a.exercise.id < b.exercise.id
+    end)
+
+    local limit = opts.limit
+    if limit and #candidates > limit then
+      local trimmed = {}
+      for i = 1, limit do
+        trimmed[i] = candidates[i]
+      end
+      return trimmed
+    end
+
+    return candidates
   end
 
   return progress

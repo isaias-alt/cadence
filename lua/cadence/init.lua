@@ -234,9 +234,34 @@ function M.progress()
   return progress:summary()
 end
 
+function M.exercise_stats(exercise_id)
+  ensure_initialized()
+  return progress:exercise_stats(exercise_id)
+end
+
 function M.attempts(exercise_id)
   ensure_initialized()
   return progress:attempts(exercise_id)
+end
+
+function M.recommend_review(opts)
+  ensure_initialized()
+  return progress:recommend_review(registry:list(), opts)
+end
+
+function M.review()
+  local ready, init_err = ensure_initialized()
+  if not ready then
+    return false, init_err
+  end
+  local recommendations = progress:recommend_review(registry:list(), { limit = 1 })
+  if #recommendations == 0 then
+    return false, "no review recommendations yet"
+  end
+  if session:status() == "active" then
+    session:cancel()
+  end
+  return M.start(recommendations[1].exercise)
 end
 
 function M.reset()

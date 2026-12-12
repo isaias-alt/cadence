@@ -1,13 +1,15 @@
 local M = {}
 
 function M.format_result(result)
+  local score_text = result.score and string.format(", score=%d/100", result.score.total) or ""
   local header = string.format(
-    "Cadence [%s]: %s (outcome=%s, operation=%s, confidence=%s)",
+    "Cadence [%s]: %s (outcome=%s, operation=%s, confidence=%s%s)",
     result.exercise_id,
     result.status,
     result.outcome.correct and "ok" or "fail",
     result.operation.status,
-    result.evidence_confidence
+    result.evidence_confidence,
+    score_text
   )
   local lines = { header }
   for _, line in ipairs(result.feedback or {}) do
@@ -144,6 +146,19 @@ function M.register(cadence)
     nargs = 0,
     force = true,
     desc = "Start the next Cadence exercise",
+  })
+
+  vim.api.nvim_create_user_command("CadenceReview", function()
+    local ok, info_or_err = cadence.review()
+    if not ok then
+      emit(cadence, "Cadence: " .. tostring(info_or_err), vim.log.levels.INFO)
+      return
+    end
+    emit(cadence, M.format_exercise_start(info_or_err), vim.log.levels.INFO)
+  end, {
+    nargs = 0,
+    force = true,
+    desc = "Start a recommended Cadence review exercise",
   })
 
   vim.api.nvim_create_user_command("CadenceProgress", function()
