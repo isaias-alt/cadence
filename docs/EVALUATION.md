@@ -382,7 +382,14 @@ Reports must distinguish curriculum completion from skill mastery.
 
 ## 16. Evaluation limitations
 
-Neovim does not expose every possible input and internal state transition as perfectly attributable evidence.
+Neovim (`>= 0.12`) does not expose every possible input and internal state transition as perfectly attributable evidence.
+
+Empirical observation boundaries on native Neovim APIs:
+
+- Direct (`high` confidence): unmapped native keys via `vim.on_key(key, typed)`, `ModeChanged` transitions, `TextYankPost` on non-black-hole registers, `CmdlineLeave` command text, `nvim_buf_attach` `on_bytes` deltas, RHS and `expr` mapping expansions, and macro playback (`reg_executing()`).
+- Inferred (`medium` confidence): black-hole register operations (`"_d`, `"_c`, which skip `TextYankPost`), dot-repeat (`.`) replays, grouped Insert-mode buffer flushes, and undo/redo transitions tracked via `undotree().seq_cur`.
+- Opaque (`low` confidence): Lua callback mappings (`rhs = nil`, internal `<t_<fd>...>` keycodes), direct API or asynchronous plugin mutations (`on_bytes` without attributed input), OS/hardware keyboard remaps, and aborted operator intent.
+- `vim.v.operator` retains stale values outside operator-pending modes and must not be read as a general operator indicator.
 
 Cadence must account for:
 

@@ -6,7 +6,7 @@ This document defines the architectural principles, components, and responsibili
 
 Cadence is an extensible learning and practice platform for Vim and Neovim. Its architecture must support interactive exercises, continuous evaluation, custom content, and adaptation to different user configurations.
 
-The initial implementation targets Neovim using Lua and native Neovim APIs.
+The initial implementation targets Neovim (`>= 0.12`) using Lua and native Neovim APIs.
 
 The learning model must remain independent of the editor interface so that additional interfaces, including a standalone CLI, can be implemented later.
 
@@ -154,9 +154,9 @@ Responsibilities:
 - Inspect selections.
 - Inspect editor modes.
 - Inspect windows and buffers.
-- Apply controlled exercise setup.
+- Apply controlled exercise setup in an isolated scratch buffer in the current window.
 - Observe supported editor events.
-- Restore the environment after an exercise when appropriate.
+- Restore the user's window, buffer, cursor, and modified local options after an exercise without mutating global registers.
 
 The core must not directly depend on Neovim API objects.
 
@@ -358,7 +358,7 @@ A typical exercise session follows this sequence:
 5. Prepare the initial exercise state.
 6. Start input and state observation.
 7. Allow the user to perform the task.
-8. Detect completion or user cancellation.
+8. Detect completion via explicit submission (for example `:CadenceCheck` / `check()`, excluded from attempt evidence) or user cancellation (`:CadenceCancel` / `cancel()`).
 9. Collect final state and available evidence.
 10. Evaluate the result.
 11. Store the attempt.
