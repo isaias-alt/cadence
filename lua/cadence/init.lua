@@ -10,6 +10,7 @@ local exercise_loader = require("cadence.exercises.loader")
 local json_store = require("cadence.infrastructure.storage.json_store")
 local commands = require("cadence.interface.neovim.commands")
 local ui = require("cadence.interface.neovim.ui")
+local picker = require("cadence.interface.neovim.picker")
 
 local M = {}
 
@@ -242,6 +243,14 @@ end
 
 function M.dismiss_ui()
   ui.close_result()
+end
+
+function M.pick(opts)
+  local ready, init_err = ensure_initialized()
+  if not ready then
+    return false, init_err
+  end
+  return picker.pick(M, opts)
 end
 
 function M.status()

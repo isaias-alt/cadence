@@ -148,6 +148,36 @@ function M.register(cadence)
     desc = "Start the next Cadence exercise",
   })
 
+  vim.api.nvim_create_user_command("CadencePick", function(opts)
+    local filter = opts.args ~= "" and { topic = opts.args } or nil
+    local ok, err = cadence.pick({
+      filter = filter,
+      on_selected = function(started, info_or_err)
+        if not started then
+          emit(cadence, "Cadence: " .. tostring(info_or_err), vim.log.levels.ERROR)
+          return
+        end
+        emit(cadence, M.format_exercise_start(info_or_err), vim.log.levels.INFO)
+      end,
+    })
+    if not ok then
+      emit(cadence, "Cadence: " .. tostring(err), vim.log.levels.INFO)
+    end
+  end, {
+    nargs = "?",
+    force = true,
+    complete = function(arg_lead)
+      local matches = {}
+      for _, entry in ipairs(cadence.topics()) do
+        if arg_lead == "" or entry.topic:sub(1, #arg_lead) == arg_lead then
+          table.insert(matches, entry.topic)
+        end
+      end
+      return matches
+    end,
+    desc = "Pick a Cadence exercise interactively",
+  })
+
   vim.api.nvim_create_user_command("CadenceReview", function()
     local ok, info_or_err = cadence.review()
     if not ok then
