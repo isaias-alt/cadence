@@ -55,7 +55,7 @@ if interactive_plan ~= nil then
   end
   handle:write(vim.json.encode(interactive_plan))
   handle:close()
-  os.exit(10)
+  os.exit(interactive_plan.user_config and 11 or 10)
 end
 
 if stdout_text and stdout_text ~= "" then

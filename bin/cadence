@@ -1,0 +1,55 @@
+#!/usr/bin/env sh
+set -eu
+
+resolve_root() {
+  script="$1"
+  while [ -L "$script" ]; do
+    dir=$(CDPATH= cd -P -- "$(dirname -- "$script")" && pwd -P)
+    target=$(readlink "$script")
+    case "$target" in
+      /*) script="$target" ;;
+      *) script="$dir/$target" ;;
+    esac
+  done
+  dir=$(CDPATH= cd -P -- "$(dirname -- "$script")" && pwd -P)
+  CDPATH= cd -P -- "$dir/.." && pwd -P
+}
+
+if ! command -v nvim >/dev/null 2>&1; then
+  echo "cadence: Neovim (>= 0.12) is required but 'nvim' was not found in PATH" >&2
+  exit 1
+fi
+
+ROOT=$(resolve_root "$0")
+PLAN_FILE=$(mktemp "${TMPDIR:-/tmp}/cadence-cli-plan.XXXXXX")
+
+cleanup() {
+  rm -f "$PLAN_FILE"
+}
+
+trap 'cleanup' EXIT
+trap 'cleanup; trap - HUP; kill -HUP $$' HUP
+trap 'cleanup; trap - INT; kill -INT $$' INT
+trap 'cleanup; trap - TERM; kill -TERM $$' TERM
+
+set +e
+CADENCE_CLI_PLAN_FILE="$PLAN_FILE" nvim --clean -l "$ROOT/lua/cadence/interface/cli/main.lua" ${1+"$@"}
+STATUS=$?
+set -e
+
+if [ "$STATUS" -eq 10 ]; then
+  NVIM_STATUS=0
+  CADENCE_CLI_PLAN_FILE="$PLAN_FILE" CADENCE_ROOT="$ROOT" nvim --clean \
+    --cmd "lua vim.opt.rtp:prepend(vim.env.CADENCE_ROOT)" \
+    -c "lua vim.api.nvim_create_autocmd('VimEnter', { once = true, callback = function() vim.schedule(function() require('cadence.interface.cli.interactive').boot() end) end })" || NVIM_STATUS=$?
+  exit "$NVIM_STATUS"
+fi
+
+if [ "$STATUS" -eq 11 ]; then
+  NVIM_STATUS=0
+  CADENCE_CLI_PLAN_FILE="$PLAN_FILE" CADENCE_ROOT="$ROOT" nvim \
+    -c "lua vim.opt.rtp:prepend(vim.env.CADENCE_ROOT); vim.api.nvim_create_autocmd('VimEnter', { once = true, callback = function() vim.schedule(function() require('cadence.interface.cli.interactive').boot() end) end })" || NVIM_STATUS=$?
+  exit "$NVIM_STATUS"
+fi
+
+exit "$STATUS"

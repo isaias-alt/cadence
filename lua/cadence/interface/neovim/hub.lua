@@ -122,7 +122,9 @@ local function add_line(lines, highlights, text, hl_group)
   end
 end
 
-function M.new(cadence)
+function M.new(cadence, hub_opts)
+  hub_opts = hub_opts or {}
+  local on_close_callback = hub_opts.on_close
   local ws = nil
   local menu_buf = nil
   local result_buf = nil
@@ -136,6 +138,7 @@ function M.new(cadence)
   local last_exercise_id = nil
   local last_live_status_text = nil
   local closing_workspace = false
+  local suppress_on_close = false
 
   local hub = {}
 
@@ -723,7 +726,7 @@ function M.new(cadence)
           closing_workspace = true
           mode = "closed"
           if cadence.status() == "active" then
-            cadence.cancel()
+            pcall(cadence.cancel)
           end
           if menu_aug ~= nil then
             pcall(vim.api.nvim_del_augroup_by_id, menu_aug)
@@ -738,6 +741,9 @@ function M.new(cadence)
           menu_buf = nil
           result_buf = nil
           closing_workspace = false
+          if not suppress_on_close and type(on_close_callback) == "function" then
+            pcall(on_close_callback)
+          end
         end,
       })
     end
@@ -1066,18 +1072,32 @@ function M.new(cadence)
 
   function hub:suspend()
     if ws and ws:is_open() then
+      local prev_closing = closing_workspace
       closing_workspace = true
-      ws:close()
+      local ok, err = pcall(ws.close, ws)
       mode = "closed"
-      closing_workspace = false
+      closing_workspace = prev_closing
+      if not ok then
+        error(err, 0)
+      end
     end
   end
 
-  function hub:close()
+  function hub:close(close_opts)
+    local prev_suppress = suppress_on_close
+    if close_opts and close_opts.silent == true then
+      suppress_on_close = true
+    end
+    local ok = true
+    local err = nil
     if ws and ws:is_open() then
-      ws:close()
+      ok, err = pcall(ws.close, ws)
     else
       mode = "closed"
+    end
+    suppress_on_close = prev_suppress
+    if not ok then
+      error(err, 0)
     end
   end
 

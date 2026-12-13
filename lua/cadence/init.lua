@@ -27,6 +27,7 @@ local auto_check_enabled = true
 local auto_check_debounce_ms = 200
 local configured_keymaps = {}
 local on_result_callback = nil
+local on_hub_close_callback = nil
 local adapter = nil
 local session = nil
 local registry = nil
@@ -168,7 +169,13 @@ function M.open(opts)
     return false, init_err
   end
   if not hub then
-    hub = hub_mod.new(M)
+    hub = hub_mod.new(M, {
+      on_close = function()
+        if on_hub_close_callback then
+          on_hub_close_callback()
+        end
+      end,
+    })
   end
   return hub:open(opts)
 end
@@ -187,9 +194,14 @@ function M.setup(opts)
     return false, version_err
   end
 
+  local preserve_user_config = opts.preserve_user_config == true
+  local prev_keymaps = configured_keymaps
+  local prev_semantic = configured_semantic_mappings
+
   stop_auto_watcher()
+  on_hub_close_callback = nil
   if hub and hub:is_open() then
-    hub:close()
+    hub:close({ silent = true })
   end
   if session and session:status() == "active" then
     session:cancel()
@@ -202,8 +214,15 @@ function M.setup(opts)
   layout_mode = opts.layout == "float" and "float" or "current_window"
   auto_check_enabled = opts.auto_check ~= false
   auto_check_debounce_ms = type(opts.auto_check_debounce_ms) == "number" and opts.auto_check_debounce_ms or 200
-  configured_keymaps = type(opts.keymaps) == "table" and opts.keymaps or {}
+  if type(opts.keymaps) == "table" then
+    configured_keymaps = opts.keymaps
+  elseif preserve_user_config then
+    configured_keymaps = prev_keymaps
+  else
+    configured_keymaps = {}
+  end
   on_result_callback = type(opts.on_result) == "function" and opts.on_result or nil
+  on_hub_close_callback = type(opts.on_hub_close) == "function" and opts.on_hub_close or nil
   registry = registry_mod.new()
 
   if opts.load_core ~= false then
@@ -237,7 +256,7 @@ function M.setup(opts)
     end
   end
 
-  local normalized_semantic = {}
+  local normalized_semantic = preserve_user_config and prev_semantic or {}
   if opts.semantic_mappings ~= nil then
     if type(opts.semantic_mappings) ~= "table" then
       return false, "semantic_mappings must be a list"
@@ -276,7 +295,13 @@ function M.setup(opts)
   end
   progress = progress_mod.new(store)
   curriculum = curriculum_mod.new(registry, progress)
-  hub = hub_mod.new(M)
+  hub = hub_mod.new(M, {
+    on_close = function()
+      if on_hub_close_callback then
+        on_hub_close_callback()
+      end
+    end,
+  })
   initialized = true
 
   if opts.register_commands ~= false then
@@ -589,8 +614,9 @@ end
 
 function M.reset()
   stop_auto_watcher()
+  on_hub_close_callback = nil
   if hub and hub:is_open() then
-    hub:close()
+    hub:close({ silent = true })
   end
   if session and session:status() == "active" then
     session:cancel()
@@ -604,6 +630,7 @@ function M.reset()
   auto_check_debounce_ms = 200
   configured_keymaps = {}
   on_result_callback = nil
+  on_hub_close_callback = nil
   adapter = nil
   session = nil
   registry = nil
