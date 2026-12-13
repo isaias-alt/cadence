@@ -142,6 +142,12 @@ local function operation_matches(observed, expected)
     end
     return true
   end
+  if expected.kind == "macro_record" or expected.kind == "macro_exec" then
+    if expected.register ~= nil and observed.register ~= expected.register then
+      return false
+    end
+    return true
+  end
   return false
 end
 

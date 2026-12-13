@@ -17,6 +17,7 @@ local CORE_MODULES = {
   "exercises/core/marks_and_jumps.lua",
   "exercises/core/ex_commands.lua",
   "exercises/core/combined.lua",
+  "exercises/core/macros.lua",
 }
 
 local function detect_repo_root()

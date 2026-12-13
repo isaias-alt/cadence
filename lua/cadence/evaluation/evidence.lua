@@ -229,6 +229,8 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
   local pending_mark_jump_style = nil
   local pending_dot_emit = false
   local last_normal_insert_key = nil
+  local active_macro_rec = ""
+  local active_macro_exec = ""
   local expecting_register = false
   local selected_register = nil
   local blackhole_pending = false
@@ -478,6 +480,42 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
 
         if pending_op and ev.exec ~= nil and ev.exec ~= "" then
           pending_op.via_macro = ev.exec
+        end
+
+        local rec_reg = ev.rec or ""
+        if rec_reg ~= "" then
+          if active_macro_rec == "" then
+            active_macro_rec = rec_reg
+          end
+          if ev.mode == "n" and ev.key == "q" then
+            table.insert(operations, {
+              kind = "macro_record",
+              register = active_macro_rec,
+              certainty = "direct",
+            })
+            active_macro_rec = ""
+          end
+        elseif active_macro_rec ~= "" then
+          table.insert(operations, {
+            kind = "macro_record",
+            register = active_macro_rec,
+            certainty = "direct",
+          })
+          active_macro_rec = ""
+        end
+
+        local exec_reg = ev.exec or ""
+        if exec_reg ~= "" then
+          if active_macro_exec == "" then
+            active_macro_exec = exec_reg
+            table.insert(operations, {
+              kind = "macro_exec",
+              register = exec_reg,
+              certainty = "direct",
+            })
+          end
+        else
+          active_macro_exec = ""
         end
 
         if pending_replace_char and (ev.mode == "R" or ev.mode == "n") then

@@ -250,4 +250,25 @@ describe("evaluation.evidence", function()
     assert.equal(summary.operations[1].kind, "insert_entry")
     assert.equal(summary.operations[1].key, "A")
   end)
+
+  it("attributes macro_record and macro_exec from rec and exec flags", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "q", typed = "q", typed_empty = false, mode = "n", rec = "", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "a", typed = "a", typed_empty = false, mode = "n", rec = "", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "j", typed = "j", typed_empty = false, mode = "n", rec = "a", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "q", typed = "q", typed_empty = false, mode = "n", rec = "a", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "@", typed = "@", typed_empty = false, mode = "n", rec = "", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "a", typed = "a", typed_empty = false, mode = "n", rec = "", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "j", typed = "", typed_empty = true, mode = "n", rec = "", exec = "a", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    local kinds = {}
+    for _, op in ipairs(summary.operations) do
+      table.insert(kinds, op.kind)
+    end
+    assert.deep_equal(kinds, { "motion", "macro_record", "macro_exec", "motion" })
+    assert.equal(summary.operations[2].register, "a")
+    assert.equal(summary.operations[3].register, "a")
+  end)
 end)

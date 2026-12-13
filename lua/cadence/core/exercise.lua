@@ -19,6 +19,8 @@ local VALID_OPERATION_KINDS = {
   mark_set = true,
   mark_jump = true,
   insert_entry = true,
+  macro_record = true,
+  macro_exec = true,
 }
 
 local VALID_STAGES = {
@@ -154,6 +156,10 @@ local function validate_expected_operation(spec, label, errors)
   elseif spec.kind == "insert_entry" then
     if spec.key ~= nil and not is_non_empty_string(spec.key) then
       table.insert(errors, label .. " insert_entry key must be a non-empty string")
+    end
+  elseif spec.kind == "macro_record" or spec.kind == "macro_exec" then
+    if spec.register ~= nil and not is_non_empty_string(spec.register) then
+      table.insert(errors, label .. " " .. spec.kind .. " register must be a non-empty string")
     end
   end
 end
