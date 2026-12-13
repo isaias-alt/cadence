@@ -517,7 +517,8 @@ function M.new(cadence)
 
     write_readonly(menu_buf, menu_hl_ns, lines, hls)
     ws:set_left_buf(menu_buf, {
-      number = false,
+      number = true,
+      relativenumber = true,
       cursorline = true,
       wrap = false,
       title = "Cadence",
@@ -827,6 +828,7 @@ function M.new(cadence)
     highlight_navigation_target(exercise_buf, info.exercise)
     ws:set_left_buf(exercise_buf, {
       number = true,
+      relativenumber = true,
       cursorline = true,
       wrap = false,
       title = info.exercise.title,
@@ -958,6 +960,7 @@ function M.new(cadence)
     write_readonly(result_buf, result_hl_ns, left_lines, left_hls)
     ws:set_left_buf(result_buf, {
       number = false,
+      relativenumber = false,
       cursorline = true,
       wrap = false,
       title = "Completed",

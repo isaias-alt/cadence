@@ -32,6 +32,9 @@ describe("interface.neovim.hub (:Cadence dual-pane studio)", function()
     assert.equal(#vim.api.nvim_get_keymap("n"), global_maps_before)
 
     local hub_ws = cadence.workspace()
+    assert.equal(vim.api.nvim_get_option_value("number", { win = hub_ws:left_win() }), true)
+    assert.equal(vim.api.nvim_get_option_value("relativenumber", { win = hub_ws:left_win() }), true)
+    assert.equal(vim.api.nvim_get_option_value("relativenumber", { win = hub_ws:right_win() }), false)
     local initial_preview = table.concat(vim.api.nvim_buf_get_lines(hub_ws:right_buf(), 0, -1, false), "\n")
     assert.truthy(initial_preview:find("nav-vertical-j", 1, true) ~= nil)
 
@@ -62,6 +65,8 @@ describe("interface.neovim.hub (:Cadence dual-pane studio)", function()
     assert.equal(cadence.status(), "active")
     assert.equal(cadence.current_exercise().id, "nav-vertical-j")
     assert.equal(vim.api.nvim_get_current_win(), hub_ws:left_win())
+    assert.equal(vim.api.nvim_get_option_value("number", { win = hub_ws:left_win() }), true)
+    assert.equal(vim.api.nvim_get_option_value("relativenumber", { win = hub_ws:left_win() }), true)
     assert.equal(vim.api.nvim_win_get_buf(orig_win), orig_buf)
 
     local brief = table.concat(vim.api.nvim_buf_get_lines(hub_ws:right_buf(), 0, -1, false), "\n")

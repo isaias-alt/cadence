@@ -69,9 +69,11 @@ local function configure_pane_options(win, opts)
   vim.api.nvim_set_option_value("winblend", 0, { win = win })
   vim.api.nvim_set_option_value("signcolumn", "no", { win = win })
   vim.api.nvim_set_option_value("foldcolumn", "0", { win = win })
-  vim.api.nvim_set_option_value("relativenumber", false, { win = win })
   if opts.number ~= nil then
     vim.api.nvim_set_option_value("number", opts.number, { win = win })
+  end
+  if opts.relativenumber ~= nil then
+    vim.api.nvim_set_option_value("relativenumber", opts.relativenumber, { win = win })
   end
   if opts.cursorline ~= nil then
     vim.api.nvim_set_option_value("cursorline", opts.cursorline, { win = win })
@@ -172,6 +174,7 @@ function M.new(opts)
     )
     configure_pane_options(right_win, {
       number = false,
+      relativenumber = false,
       cursorline = false,
       wrap = true,
       linebreak = true,
@@ -183,7 +186,8 @@ function M.new(opts)
       build_win_config(current_geom.left, left_chrome.title, left_chrome.footer, true)
     )
     configure_pane_options(left_win, {
-      number = false,
+      number = true,
+      relativenumber = true,
       cursorline = true,
       wrap = false,
     })
@@ -275,6 +279,7 @@ function M.new(opts)
     end
     configure_pane_options(left_win, {
       number = pane_opts.number,
+      relativenumber = pane_opts.relativenumber,
       cursorline = pane_opts.cursorline,
       wrap = pane_opts.wrap,
     })
