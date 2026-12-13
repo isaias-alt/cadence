@@ -160,6 +160,12 @@ local function operation_matches(observed, expected)
     end
     return true
   end
+  if expected.kind == "window_op" then
+    if expected.key ~= nil and canonical_key(observed.key) ~= canonical_key(expected.key) then
+      return false
+    end
+    return true
+  end
   return false
 end
 
@@ -224,6 +230,9 @@ local function build_feedback(status, outcome, operation_status, confidence, rea
   if outcome.fold_match == false then
     table.insert(messages, "Final fold state does not match the target fold state.")
   end
+  if outcome.window_match == false then
+    table.insert(messages, "Final window layout or active split does not match the target state.")
+  end
 
   if status == "successful" then
     if confidence == "high" then
@@ -271,11 +280,21 @@ function M.matches_target_state(exercise, final_snapshot)
     fold_match = buf_valid and closed_ok and open_ok
   end
 
+  local window_match = nil
+  if target.window_count ~= nil or target.active_window_lines ~= nil then
+    local wins = final_snapshot and final_snapshot.windows or nil
+    local count_ok = target.window_count == nil or (wins ~= nil and wins.count == target.window_count)
+    local active_ok = target.active_window_lines == nil
+      or (wins ~= nil and lines_equal(wins.active_lines, target.active_window_lines))
+    window_match = buf_valid and count_ok and active_ok
+  end
+
   local outcome_correct = buf_valid
     and lines_match
     and (cursor_match ~= false)
     and (mode_match ~= false)
     and (fold_match ~= false)
+    and (window_match ~= false)
 
   local outcome = {
     buf_valid = buf_valid,
@@ -284,6 +303,7 @@ function M.matches_target_state(exercise, final_snapshot)
     cursor_match = cursor_match,
     mode_match = mode_match,
     fold_match = fold_match,
+    window_match = window_match,
     expected_lines = target.lines,
     actual_lines = final_snapshot and final_snapshot.lines or {},
     expected_cursor = target.cursor,

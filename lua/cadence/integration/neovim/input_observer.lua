@@ -29,6 +29,7 @@ function M.new()
   local ns = nil
   local aug = nil
   local target_buf = nil
+  local target_tab = nil
   local in_ex_cmd = false
   local cmdline_start_idx = nil
   local skip_next_c_to_n = false
@@ -60,6 +61,14 @@ function M.new()
     end
   end
 
+  local function in_scope()
+    if target_tab ~= nil then
+      return vim.api.nvim_tabpage_is_valid(target_tab)
+        and vim.api.nvim_get_current_tabpage() == target_tab
+    end
+    return vim.api.nvim_get_current_buf() == target_buf
+  end
+
   function observer:start(buf, opts)
     if active then
       self:stop()
@@ -71,6 +80,7 @@ function M.new()
 
     instance_counter = instance_counter + 1
     target_buf = buf
+    target_tab = opts.target_tab or nil
     events = {}
     active = true
     in_ex_cmd = false
@@ -82,7 +92,7 @@ function M.new()
     aug = vim.api.nvim_create_augroup("CadenceInputObserver_" .. tostring(instance_counter), { clear = true })
 
     vim.on_key(function(key, typed)
-      if not active or vim.api.nvim_get_current_buf() ~= target_buf then
+      if not active or not in_scope() then
         return
       end
 
@@ -115,7 +125,7 @@ function M.new()
     vim.api.nvim_create_autocmd("ModeChanged", {
       group = aug,
       callback = function(ev)
-        if not active or vim.api.nvim_get_current_buf() ~= target_buf then
+        if not active or not in_scope() then
           return
         end
         local from, to = ev.match:match("^([^:]+):(.+)$")
@@ -141,7 +151,7 @@ function M.new()
     vim.api.nvim_create_autocmd("TextYankPost", {
       group = aug,
       callback = function()
-        if not active or vim.api.nvim_get_current_buf() ~= target_buf then
+        if not active or not in_scope() then
           return
         end
         local ev = vim.v.event
@@ -191,7 +201,7 @@ function M.new()
           cmdtype = cmdtype,
           cmdline = cmdline,
           abort = abort,
-          in_exercise_buf = vim.api.nvim_get_current_buf() == target_buf,
+          in_exercise_buf = in_scope(),
         })
       end,
     })
@@ -199,7 +209,7 @@ function M.new()
     vim.api.nvim_create_autocmd({ "BufEnter", "BufLeave" }, {
       group = aug,
       callback = function(ev)
-        if not active then
+        if not active or target_tab ~= nil then
           return
         end
         if ev.event == "BufLeave" and ev.buf == target_buf then
@@ -257,6 +267,7 @@ function M.new()
       aug = nil
     end
     target_buf = nil
+    target_tab = nil
     in_ex_cmd = false
     cmdline_start_idx = nil
     skip_next_c_to_n = false

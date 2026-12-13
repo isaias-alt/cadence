@@ -56,10 +56,20 @@ function M.new(opts)
     end))
   end
 
-  function watcher:start(buf)
+  function watcher:start(buf, start_opts)
     self:stop()
-    if not buf or not vim.api.nvim_buf_is_valid(buf) then
+    start_opts = start_opts or {}
+    local target_tab = start_opts.target_tab or nil
+    if not target_tab and (not buf or not vim.api.nvim_buf_is_valid(buf)) then
       return
+    end
+
+    local function in_scope()
+      if target_tab ~= nil then
+        return vim.api.nvim_tabpage_is_valid(target_tab)
+          and vim.api.nvim_get_current_tabpage() == target_tab
+      end
+      return buf ~= nil and vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_get_current_buf() == buf
     end
 
     instance_counter = instance_counter + 1
@@ -68,26 +78,38 @@ function M.new(opts)
     aug = vim.api.nvim_create_augroup("CadenceAutoCheck_" .. tostring(instance_counter), { clear = true })
     ns = vim.api.nvim_create_namespace("cadence_auto_check_" .. tostring(instance_counter))
 
-    vim.api.nvim_create_autocmd({ "CursorMoved", "TextChanged" }, {
-      group = aug,
-      buffer = buf,
-      callback = function()
-        schedule_check()
-      end,
-    })
+    if target_tab ~= nil then
+      vim.api.nvim_create_autocmd({ "CursorMoved", "TextChanged", "ModeChanged", "WinEnter", "WinNew", "WinClosed" }, {
+        group = aug,
+        callback = function()
+          if not active or not in_scope() then
+            return
+          end
+          schedule_check()
+        end,
+      })
+    else
+      vim.api.nvim_create_autocmd({ "CursorMoved", "TextChanged" }, {
+        group = aug,
+        buffer = buf,
+        callback = function()
+          schedule_check()
+        end,
+      })
 
-    vim.api.nvim_create_autocmd("ModeChanged", {
-      group = aug,
-      callback = function()
-        if not active or vim.api.nvim_get_current_buf() ~= buf then
-          return
-        end
-        schedule_check()
-      end,
-    })
+      vim.api.nvim_create_autocmd("ModeChanged", {
+        group = aug,
+        callback = function()
+          if not active or not in_scope() then
+            return
+          end
+          schedule_check()
+        end,
+      })
+    end
 
     vim.on_key(function()
-      if not active or vim.api.nvim_get_current_buf() ~= buf then
+      if not active or not in_scope() then
         return
       end
       if scheduled_key_check then
@@ -96,7 +118,7 @@ function M.new(opts)
       scheduled_key_check = true
       vim.schedule(function()
         scheduled_key_check = false
-        if active and vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_get_current_buf() == buf then
+        if active and in_scope() then
           schedule_check()
         end
       end)

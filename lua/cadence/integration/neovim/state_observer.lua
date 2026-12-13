@@ -47,9 +47,41 @@ local function read_folds(exercise_buf, exercise_win, line_count)
   return { closed_lines = closed_lines }
 end
 
-function M.capture(exercise_buf, exercise_win)
+local function read_windows(exercise_tab)
+  local tab = (exercise_tab and vim.api.nvim_tabpage_is_valid(exercise_tab))
+    and exercise_tab
+    or vim.api.nvim_get_current_tabpage()
+  local non_floating = {}
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+    local cfg = vim.api.nvim_win_get_config(win)
+    if cfg.relative == "" then
+      table.insert(non_floating, win)
+    end
+  end
+  local active_win = vim.api.nvim_get_current_win()
+  local active_buf = vim.api.nvim_win_is_valid(active_win) and vim.api.nvim_win_get_buf(active_win) or nil
+  local active_lines = (active_buf and vim.api.nvim_buf_is_valid(active_buf))
+    and vim.api.nvim_buf_get_lines(active_buf, 0, -1, false)
+    or {}
+  return {
+    count = #non_floating,
+    active_lines = active_lines,
+  }
+end
+
+function M.capture(exercise_buf, exercise_win, exercise_tab)
   local mode = vim.api.nvim_get_mode().mode
+  local tab_valid = exercise_tab ~= nil and vim.api.nvim_tabpage_is_valid(exercise_tab)
   local buf_valid = exercise_buf ~= nil and vim.api.nvim_buf_is_valid(exercise_buf)
+  local effective_buf = exercise_buf
+
+  if not buf_valid and tab_valid then
+    local cur_buf = vim.api.nvim_get_current_buf()
+    if vim.api.nvim_get_current_tabpage() == exercise_tab and vim.api.nvim_buf_is_valid(cur_buf) then
+      effective_buf = cur_buf
+      buf_valid = true
+    end
+  end
 
   if not buf_valid then
     return {
@@ -60,19 +92,20 @@ function M.capture(exercise_buf, exercise_win)
       mode = mode,
       selection = nil,
       folds = { closed_lines = {} },
+      windows = read_windows(exercise_tab),
       changedtick = nil,
       undo_seq = nil,
     }
   end
 
   local current_buf = vim.api.nvim_get_current_buf()
-  local in_exercise_buf = current_buf == exercise_buf
-  local lines = vim.api.nvim_buf_get_lines(exercise_buf, 0, -1, false)
+  local in_exercise_buf = tab_valid and (vim.api.nvim_get_current_tabpage() == exercise_tab) or (current_buf == effective_buf)
+  local lines = vim.api.nvim_buf_get_lines(effective_buf, 0, -1, false)
 
   local cursor = nil
   if exercise_win ~= nil
     and vim.api.nvim_win_is_valid(exercise_win)
-    and vim.api.nvim_win_get_buf(exercise_win) == exercise_buf
+    and vim.api.nvim_win_get_buf(exercise_win) == effective_buf
   then
     cursor = vim.api.nvim_win_get_cursor(exercise_win)
   elseif in_exercise_buf then
@@ -86,9 +119,10 @@ function M.capture(exercise_buf, exercise_win)
     cursor = cursor,
     mode = mode,
     selection = in_exercise_buf and read_selection(mode) or nil,
-    folds = read_folds(exercise_buf, exercise_win, #lines),
-    changedtick = vim.api.nvim_buf_get_changedtick(exercise_buf),
-    undo_seq = read_undo_seq(exercise_buf),
+    folds = read_folds(effective_buf, exercise_win, #lines),
+    windows = read_windows(exercise_tab),
+    changedtick = vim.api.nvim_buf_get_changedtick(effective_buf),
+    undo_seq = read_undo_seq(effective_buf),
   }
 end
 

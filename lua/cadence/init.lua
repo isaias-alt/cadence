@@ -34,6 +34,7 @@ local progress = nil
 local curriculum = nil
 local auto_watcher = nil
 local hub = nil
+local resume_hub_after_tab = false
 local configured_semantic_mappings = {}
 
 local function build_ignore_keymap_set(keymaps)
@@ -95,7 +96,8 @@ local function start_auto_watcher()
     return
   end
   local buf = adapter.exercise_buf()
-  if not buf then
+  local tab = adapter.exercise_tab and adapter.exercise_tab() or nil
+  if not buf and not tab then
     return
   end
   auto_watcher = auto_check_mod.new({
@@ -113,7 +115,7 @@ local function start_auto_watcher()
       M.check()
     end,
   })
-  auto_watcher:start(buf)
+  auto_watcher:start(buf, { target_tab = tab })
 end
 
 local function ensure_initialized()
@@ -327,17 +329,27 @@ function M.start(exercise_or_id)
   ui.close_result()
   stop_auto_watcher()
 
-  if layout_mode == "float" and hub and not hub:is_open() then
-    hub:open({ skip_menu = true })
-  end
+  local wants_isolated_tab = type(definition.initial_state) == "table" and definition.initial_state.isolated_tab == true
 
-  local using_hub = hub ~= nil and hub:is_open()
-  if using_hub then
-    adapter.set_target_win(hub:workspace():left_win())
-  else
+  if wants_isolated_tab then
+    if hub and hub:is_open() then
+      resume_hub_after_tab = true
+      hub:suspend()
+    end
     adapter.set_target_win(nil)
+  else
+    if layout_mode == "float" and hub and not hub:is_open() then
+      hub:open({ skip_menu = true })
+    end
+    local using_hub = hub ~= nil and hub:is_open()
+    if using_hub then
+      adapter.set_target_win(hub:workspace():left_win())
+    else
+      adapter.set_target_win(nil)
+    end
   end
 
+  local using_hub = not wants_isolated_tab and hub ~= nil and hub:is_open()
   local ok, info_or_err = session:start(definition)
   if ok and adapter then
     local buf = adapter.exercise_buf()
@@ -348,6 +360,9 @@ function M.start(exercise_or_id)
       ui.render_banner(buf, info_or_err)
     end
     start_auto_watcher()
+  elseif not ok and resume_hub_after_tab and hub then
+    resume_hub_after_tab = false
+    hub:open()
   end
   return ok, info_or_err
 end
@@ -392,7 +407,11 @@ function M.check()
     if progress and active_exercise then
       progress:record_attempt(active_exercise, result_or_err)
     end
-    if hub and hub:is_open() then
+    if resume_hub_after_tab and hub then
+      resume_hub_after_tab = false
+      hub:open({ skip_menu = true })
+      hub:enter_result(result_or_err)
+    elseif hub and hub:is_open() then
       hub:enter_result(result_or_err)
     elseif ui_enabled then
       ui.show_result(result_or_err)
@@ -411,7 +430,10 @@ function M.cancel()
   stop_auto_watcher()
   ui.close_result()
   local ok, err = session:cancel()
-  if ok and hub and hub:is_open() then
+  if ok and resume_hub_after_tab and hub then
+    resume_hub_after_tab = false
+    hub:open()
+  elseif ok and hub and hub:is_open() then
     hub:show_menu("exercises")
   end
   return ok, err
@@ -421,26 +443,16 @@ function M.retry()
   if not session then
     return false, "no exercise to retry"
   end
-  stop_auto_watcher()
-  ui.close_result()
-  local using_hub = hub ~= nil and hub:is_open()
-  if using_hub then
-    adapter.set_target_win(hub:workspace():left_win())
-  else
-    adapter.set_target_win(nil)
+  local active = session:current()
+  local target = active and active.exercise or session:last_exercise()
+  if not target then
+    return false, "no exercise to retry"
   end
-  local ok, info_or_err = session:retry()
-  if ok and adapter then
-    local buf = adapter.exercise_buf()
-    apply_exercise_keymaps(buf)
-    if using_hub then
-      hub:enter_practice(info_or_err, buf)
-    elseif ui_enabled then
-      ui.render_banner(buf, info_or_err)
-    end
-    start_auto_watcher()
+  if session:status() == "active" then
+    stop_auto_watcher()
+    session:cancel()
   end
-  return ok, info_or_err
+  return M.start(target)
 end
 
 function M.hint()
@@ -574,6 +586,7 @@ function M.reset()
   curriculum = nil
   auto_watcher = nil
   hub = nil
+  resume_hub_after_tab = false
   configured_semantic_mappings = {}
 end
 

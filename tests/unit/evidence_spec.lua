@@ -304,4 +304,20 @@ describe("evaluation.evidence", function()
     assert.equal(summary.operations[2].kind, "diagnostic_jump")
     assert.equal(summary.operations[2].direction, "prev")
   end)
+
+  it("attributes <C-w> window commands", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "<C-W>", typed = "<C-W>", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "v", typed = "v", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "<C-W>", typed = "<C-W>", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "l", typed = "l", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    assert.equal(#summary.operations, 2)
+    assert.equal(summary.operations[1].kind, "window_op")
+    assert.equal(summary.operations[1].key, "v")
+    assert.equal(summary.operations[2].kind, "window_op")
+    assert.equal(summary.operations[2].key, "l")
+  end)
 end)

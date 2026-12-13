@@ -1025,6 +1025,15 @@ function M.new(cadence)
     pcall(vim.api.nvim_win_set_cursor, ws:left_win(), { default_row, 0 })
   end
 
+  function hub:suspend()
+    if ws and ws:is_open() then
+      closing_workspace = true
+      ws:close()
+      mode = "closed"
+      closing_workspace = false
+    end
+  end
+
   function hub:close()
     if ws and ws:is_open() then
       ws:close()

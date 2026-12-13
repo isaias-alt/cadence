@@ -23,6 +23,7 @@ local VALID_OPERATION_KINDS = {
   macro_exec = true,
   fold_op = true,
   diagnostic_jump = true,
+  window_op = true,
 }
 
 local ALLOWED_WINDOW_OPTIONS = {
@@ -183,6 +184,10 @@ local function validate_expected_operation(spec, label, errors)
     if spec.direction ~= nil and spec.direction ~= "next" and spec.direction ~= "prev" then
       table.insert(errors, label .. " diagnostic_jump direction must be 'next' or 'prev'")
     end
+  elseif spec.kind == "window_op" then
+    if spec.key ~= nil and not is_non_empty_string(spec.key) then
+      table.insert(errors, label .. " window_op key must be a non-empty string")
+    end
   end
 end
 
@@ -294,6 +299,35 @@ local function validate_diagnostics(items, line_count, errors)
         table.insert(errors, "initial_state.diagnostics[" .. i .. "].message must be a string")
       else
         table.insert(normalized, { lnum = lnum, col = col, severity = severity, message = message })
+      end
+    end
+  end
+  return normalized
+end
+
+local function validate_splits(splits, errors)
+  if splits == nil then
+    return nil
+  end
+  if type(splits) ~= "table" then
+    table.insert(errors, "initial_state.splits must be a list")
+    return nil
+  end
+  local normalized = {}
+  for i, item in ipairs(splits) do
+    if type(item) ~= "table" then
+      table.insert(errors, "initial_state.splits[" .. i .. "] must be a table")
+    else
+      local dir = item.direction or "vertical"
+      if dir ~= "vertical" and dir ~= "horizontal" then
+        table.insert(errors, "initial_state.splits[" .. i .. "].direction must be 'vertical' or 'horizontal'")
+      elseif not is_string_array(item.lines, false) then
+        table.insert(errors, "initial_state.splits[" .. i .. "].lines must be a non-empty string array")
+      else
+        table.insert(normalized, {
+          direction = dir,
+          lines = copy_array(item.lines),
+        })
       end
     end
   end
@@ -438,6 +472,8 @@ function M.validate(definition)
   local initial_buf_options = nil
   local initial_quickfix = nil
   local initial_diagnostics = nil
+  local initial_isolated_tab = false
+  local initial_splits = nil
   if type(initial) ~= "table" then
     table.insert(errors, "initial_state must be a table")
   else
@@ -473,6 +509,14 @@ function M.validate(definition)
     )
     initial_quickfix = validate_quickfix_items(initial.quickfix, initial_lines and #initial_lines or nil, errors)
     initial_diagnostics = validate_diagnostics(initial.diagnostics, initial_lines and #initial_lines or nil, errors)
+    if initial.isolated_tab ~= nil then
+      if type(initial.isolated_tab) ~= "boolean" then
+        table.insert(errors, "initial_state.isolated_tab must be a boolean")
+      else
+        initial_isolated_tab = initial.isolated_tab
+      end
+    end
+    initial_splits = validate_splits(initial.splits, errors)
   end
 
   local target = definition.target_state
@@ -481,6 +525,8 @@ function M.validate(definition)
   local target_mode = "n"
   local target_fold_closed_at = nil
   local target_fold_open_at = nil
+  local target_window_count = nil
+  local target_active_window_lines = nil
   if type(target) ~= "table" then
     table.insert(errors, "target_state must be a table")
   else
@@ -516,6 +562,21 @@ function M.validate(definition)
         table.insert(errors, "target_state.fold_open_at must be a valid line number")
       else
         target_fold_open_at = line
+      end
+    end
+    if target.window_count ~= nil then
+      local n = target.window_count
+      if type(n) ~= "number" or math.floor(n) ~= n or n < 1 then
+        table.insert(errors, "target_state.window_count must be an integer >= 1")
+      else
+        target_window_count = n
+      end
+    end
+    if target.active_window_lines ~= nil then
+      if not is_string_array(target.active_window_lines, false) then
+        table.insert(errors, "target_state.active_window_lines must be a non-empty string array")
+      else
+        target_active_window_lines = copy_array(target.active_window_lines)
       end
     end
   end
@@ -563,6 +624,8 @@ function M.validate(definition)
       buffer_options = initial_buf_options,
       quickfix = initial_quickfix,
       diagnostics = initial_diagnostics,
+      isolated_tab = initial_isolated_tab,
+      splits = initial_splits,
     },
     target_state = {
       lines = target_lines,
@@ -570,6 +633,8 @@ function M.validate(definition)
       mode = target_mode,
       fold_closed_at = target_fold_closed_at,
       fold_open_at = target_fold_open_at,
+      window_count = target_window_count,
+      active_window_lines = target_active_window_lines,
     },
     expected_operations = expected_operations,
     relevant_keys = relevant_keys,

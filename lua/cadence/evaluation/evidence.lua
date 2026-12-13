@@ -242,6 +242,7 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
   local pending_mark_set = false
   local pending_mark_jump_style = nil
   local pending_fold_prefix = false
+  local pending_win_prefix = false
   local pending_dot_emit = false
   local last_normal_insert_key = nil
   local active_macro_rec = ""
@@ -594,6 +595,21 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
                 certainty = "direct",
               })
             end
+          elseif pending_win_prefix then
+            pending_win_prefix = false
+            pending_count = ""
+            if ev.key ~= "<Esc>" and ev.key ~= "<C-c>" then
+              table.insert(operations, {
+                kind = "window_op",
+                key = canonical_key(ev.key),
+                certainty = "direct",
+                via_mapping = active_mapping_typed,
+              })
+            end
+          elseif canonical_key(ev.key) == "<C-W>" then
+            pending_win_prefix = true
+            pending_motion_prefix = nil
+            pending_count = ""
           elseif pending_fold_prefix then
             pending_fold_prefix = false
             pending_count = ""
