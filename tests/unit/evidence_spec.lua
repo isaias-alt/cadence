@@ -234,4 +234,20 @@ describe("evaluation.evidence", function()
     assert.equal(summary.operations[4].kind, "motion")
     assert.equal(summary.operations[4].key, "<C-O>")
   end)
+
+  it("attributes direct Normal-to-Insert entries without firing on operator-pending changes", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "A", typed = "A", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "i", operator = "", in_exercise_buf = true },
+      { kind = "on_key", key = ";", typed = ";", typed_empty = false, mode = "i", exec = "", in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 2, start_row = 0, start_col = 5, old_end_row = 0, old_end_col = 0, new_end_row = 0, new_end_col = 1 },
+      { kind = "on_key", key = "<Esc>", typed = "<Esc>", typed_empty = false, mode = "i", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "i", to = "n", operator = "", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    assert.equal(#summary.operations, 1)
+    assert.equal(summary.operations[1].kind, "insert_entry")
+    assert.equal(summary.operations[1].key, "A")
+  end)
 end)

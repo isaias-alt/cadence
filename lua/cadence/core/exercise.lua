@@ -18,6 +18,7 @@ local VALID_OPERATION_KINDS = {
   dot_repeat = true,
   mark_set = true,
   mark_jump = true,
+  insert_entry = true,
 }
 
 local VALID_STAGES = {
@@ -149,6 +150,10 @@ local function validate_expected_operation(spec, label, errors)
     end
     if spec.style ~= nil and spec.style ~= "'" and spec.style ~= "`" then
       table.insert(errors, label .. " mark_jump style must be \"'\" or \"`\"")
+    end
+  elseif spec.kind == "insert_entry" then
+    if spec.key ~= nil and not is_non_empty_string(spec.key) then
+      table.insert(errors, label .. " insert_entry key must be a non-empty string")
     end
   end
 end

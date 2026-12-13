@@ -136,6 +136,12 @@ local function operation_matches(observed, expected)
     end
     return true
   end
+  if expected.kind == "insert_entry" then
+    if expected.key ~= nil and observed.key ~= expected.key then
+      return false
+    end
+    return true
+  end
   return false
 end
 

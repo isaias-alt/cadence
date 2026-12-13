@@ -83,6 +83,18 @@ local VISUAL_MODES = {
   ["\22"] = true,
 }
 
+local INSERT_ENTRY_KEYS = {
+  i = true,
+  I = true,
+  a = true,
+  A = true,
+  o = true,
+  O = true,
+  s = true,
+  S = true,
+  C = true,
+}
+
 local function is_operator_pending_mode(mode)
   return type(mode) == "string" and mode:sub(1, 2) == "no"
 end
@@ -216,6 +228,7 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
   local pending_mark_set = false
   local pending_mark_jump_style = nil
   local pending_dot_emit = false
+  local last_normal_insert_key = nil
   local expecting_register = false
   local selected_register = nil
   local blackhole_pending = false
@@ -348,6 +361,16 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
           pending_visual = { mode = ev.to, keys = {} }
         elseif VISUAL_MODES[ev.from] and not VISUAL_MODES[ev.to] then
           pending_visual = nil
+        end
+
+        if ev.from == "n" and ev.to == "i" then
+          table.insert(operations, {
+            kind = "insert_entry",
+            key = last_normal_insert_key or "",
+            certainty = dot_active and "inferred" or "direct",
+            via_mapping = active_mapping_typed,
+          })
+          last_normal_insert_key = nil
         end
       end
     elseif ev.kind == "text_yank" then
@@ -536,7 +559,9 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
             local motion_count = pending_count ~= "" and tonumber(pending_count) or nil
             pending_count = ""
             if ev.key ~= "<Esc>" and ev.key ~= "<C-c>" then
-              if prefix ~= "g" or G_MOTIONS[ev.key] then
+              if prefix == "g" and ev.key == "i" then
+                last_normal_insert_key = "gi"
+              elseif prefix ~= "g" or G_MOTIONS[ev.key] then
                 table.insert(operations, {
                   kind = "motion",
                   key = prefix .. ev.key,
@@ -546,6 +571,9 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
                 })
               end
             end
+          elseif INSERT_ENTRY_KEYS[ev.key] then
+            last_normal_insert_key = ev.key
+            pending_count = ""
           elseif pending_count == "" and ev.key:match("^[1-9]$") then
             pending_count = ev.key
           elseif pending_count ~= "" and ev.key:match("^[0-9]$") then
