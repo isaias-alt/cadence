@@ -6,6 +6,19 @@ Cadence trains editing fluency through isolated interactive exercises, multi-sig
 
 ## Quick start
 
+### Standalone CLI
+
+Run Cadence directly from any terminal (requires **Neovim >= 0.12**; optionally symlink `bin/cadence` onto your `PATH`):
+
+```bash
+./bin/cadence                  # Open interactive workspace (isolated clean Neovim)
+./bin/cadence --user-config    # Open with your own Neovim configuration
+./bin/cadence start delete-word-dw
+./bin/cadence progress
+```
+
+### Inside Neovim
+
 1. Launch Neovim with Cadence on `runtimepath`:
 
 ```bash
@@ -25,6 +38,29 @@ nvim --clean --cmd "set rtp+=."
 3. Navigate exercises with `j`/`k`, inspect live previews on the right pane, and press `<CR>` to start. When you reach the target state in Normal mode, hybrid auto-check evaluates automatically after a short debounce (~200ms), or submit anytime with `:CadenceCheck`.
 
 Built-in curriculum includes **77 interactive exercises across 23 topics**: basic/word/line/document/character navigation, operators (`d`/`c`/`y`/`gU`/`>>`), text objects (`iw`/`i"`/`a(`/`i{`/`it`/`ip`), insert entries, visual editing (character, line, and Visual Block `<C-v>`), search, replacement, registers, repeat/undo/redo (`u`, `<C-r>`, `.`), marks/jumps/change list (`'a`, `<C-o>`, `<C-i>`, `g;`), Ex commands (`:sort`, `:g`, `:join`, `:normal`, `:move`, `:copy`), Neovim native folds/quickfix/location list/diagnostics/alternate buffers/splits/tabs (window and tab exercises run inside isolated scratch tabs), multi-concept challenges, and optional macros.
+
+## Standalone CLI
+
+`bin/cadence` shares the same core engine, built-in exercises, and `progress.json` store as the Neovim plugin. Non-interactive subcommands run fast via `nvim --clean -l`, while interactive sessions launch an isolated Neovim workspace and exit cleanly when you press `q`:
+
+| Command | Mode | Action |
+| --- | --- | --- |
+| `cadence [open [tab]]` | Interactive | Open the dual-pane workspace (`exercises`, `curriculum`, `progress`, `environment`) |
+| `cadence start [id]` | Interactive | Start a specific exercise (or next recommended exercise) |
+| `cadence review` | Interactive | Start a recommended review exercise based on attempt history |
+| `cadence list [topic]` | CLI | List exercises with completion badges (supports `--json`) |
+| `cadence curriculum` | CLI | Show topics, prerequisites, and completion (supports `--json`) |
+| `cadence progress` | CLI | Show attempt counts, skill proficiency, and weak areas (supports `--json`) |
+| `cadence validate <file...>` | CLI | Validate custom exercise Lua files (supports `--json`) |
+| `cadence reset-progress --yes` | CLI | Delete stored progress history |
+
+Flags: `--storage <path>`, `--exercises <path>` (repeatable), `--user-config`, `--no-auto-check`, `--json`, `-y`/`--yes`, `-h`/`--help`, `-v`/`--version`.
+
+To install globally on `PATH`:
+
+```bash
+ln -s "$(pwd)/bin/cadence" /usr/local/bin/cadence
+```
 
 ## Workspace shortcuts
 
