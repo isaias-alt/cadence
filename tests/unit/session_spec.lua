@@ -182,4 +182,21 @@ describe("core.session", function()
     local ok3 = s:next_hint()
     assert.falsy(ok3)
   end)
+
+  it("checks target match passively without stopping observation", function()
+    local adapter = create_fake_adapter({
+      states = {
+        { lines = { "alpha beta" }, cursor = { 1, 0 }, mode = "n", buf_valid = true },
+        { lines = { "alpha beta" }, cursor = { 1, 3 }, mode = "n", buf_valid = true },
+        { lines = { "alpha beta" }, cursor = { 1, 6 }, mode = "n", buf_valid = true },
+      },
+    })
+    local s = session_mod.new(adapter, evaluator)
+    assert.equal(s:matches_target(), false)
+
+    assert.truthy(s:start(sample_exercise))
+    assert.equal(s:matches_target(), false)
+    assert.equal(s:matches_target(), true)
+    assert.equal(s:status(), "active")
+  end)
 end)

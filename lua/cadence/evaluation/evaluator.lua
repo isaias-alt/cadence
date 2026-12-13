@@ -244,23 +244,7 @@ local function build_feedback(status, outcome, operation_status, confidence, rea
   return messages
 end
 
-function M.evaluate(exercise, initial_snapshot, final_snapshot, evidence_summary)
-  local summary = evidence_summary or {
-    operations = {},
-    stats = {
-      key_events = 0,
-      buffer_mutations = 0,
-      undo_count = 0,
-      external_mutations = 0,
-      opaque_callbacks = 0,
-      inferred_operations = 0,
-      left_exercise_buf = false,
-    },
-    conflicts = {},
-    confidence = "low",
-    confidence_reasons = { "missing_evidence" },
-  }
-
+function M.matches_target_state(exercise, final_snapshot)
   local target = exercise.target_state
   local buf_valid = final_snapshot ~= nil and final_snapshot.buf_valid ~= false
   local lines_match = buf_valid and lines_equal(final_snapshot.lines, target.lines) or false
@@ -286,6 +270,43 @@ function M.evaluate(exercise, initial_snapshot, final_snapshot, evidence_summary
     and (cursor_match ~= false)
     and (mode_match ~= false)
     and (fold_match ~= false)
+
+  local outcome = {
+    buf_valid = buf_valid,
+    correct = outcome_correct,
+    lines_match = lines_match,
+    cursor_match = cursor_match,
+    mode_match = mode_match,
+    fold_match = fold_match,
+    expected_lines = target.lines,
+    actual_lines = final_snapshot and final_snapshot.lines or {},
+    expected_cursor = target.cursor,
+    actual_cursor = final_snapshot and final_snapshot.cursor or nil,
+    expected_mode = target.mode,
+    actual_mode = final_snapshot and final_snapshot.mode or nil,
+  }
+
+  return outcome_correct, outcome
+end
+
+function M.evaluate(exercise, initial_snapshot, final_snapshot, evidence_summary)
+  local summary = evidence_summary or {
+    operations = {},
+    stats = {
+      key_events = 0,
+      buffer_mutations = 0,
+      undo_count = 0,
+      external_mutations = 0,
+      opaque_callbacks = 0,
+      inferred_operations = 0,
+      left_exercise_buf = false,
+    },
+    conflicts = {},
+    confidence = "low",
+    confidence_reasons = { "missing_evidence" },
+  }
+
+  local outcome_correct, outcome = M.matches_target_state(exercise, final_snapshot)
 
   local operation_status = "not_required"
   local matched_operations = {}
@@ -324,21 +345,6 @@ function M.evaluate(exercise, initial_snapshot, final_snapshot, evidence_summary
       status = "partially_successful"
     end
   end
-
-  local outcome = {
-    buf_valid = buf_valid,
-    correct = outcome_correct,
-    lines_match = lines_match,
-    cursor_match = cursor_match,
-    mode_match = mode_match,
-    fold_match = fold_match,
-    expected_lines = target.lines,
-    actual_lines = final_snapshot and final_snapshot.lines or {},
-    expected_cursor = target.cursor,
-    actual_cursor = final_snapshot and final_snapshot.cursor or nil,
-    expected_mode = target.mode,
-    actual_mode = final_snapshot and final_snapshot.mode or nil,
-  }
 
   local operation = {
     status = operation_status,

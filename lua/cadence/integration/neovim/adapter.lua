@@ -46,8 +46,13 @@ function M.new(opts)
   local saved_env = nil
   local exercise_buf = nil
   local exercise_win = nil
+  local ignore_keymaps = opts.ignore_keymaps or {}
 
   local adapter = {}
+
+  function adapter.set_ignore_keymaps(map_set)
+    ignore_keymaps = map_set or {}
+  end
 
   function adapter.inspect_conflicts(relevant_keys)
     return keymap_inspector.inspect(exercise_buf, relevant_keys)
@@ -136,6 +141,7 @@ function M.new(opts)
     if exercise_buf and vim.api.nvim_buf_is_valid(exercise_buf) then
       observer:start(exercise_buf, {
         ignore_cmdline_pattern = opts.ignore_cmdline_pattern or "^%s*Cadence%w*",
+        ignore_keymaps = ignore_keymaps,
       })
     end
   end

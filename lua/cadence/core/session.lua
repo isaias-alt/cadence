@@ -38,6 +38,15 @@ function M.new(adapter, evaluator_mod, opts)
     return last_result
   end
 
+  function session:matches_target()
+    if state ~= "active" or not active then
+      return false
+    end
+    local snapshot = adapter.capture_state()
+    local matched = evaluator_mod.matches_target_state(active.exercise, snapshot)
+    return matched
+  end
+
   function session:start(definition)
     if state == "active" then
       return false, "an exercise session is already active"

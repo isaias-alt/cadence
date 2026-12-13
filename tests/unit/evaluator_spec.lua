@@ -127,4 +127,24 @@ describe("evaluation.evaluator", function()
     assert.equal(evaluator.evaluate(fold_ex, initial, open_final, summary).status, "unsuccessful")
     assert.equal(evaluator.evaluate(fold_ex, initial, closed_final, summary).status, "successful")
   end)
+
+  it("exposes matches_target_state without requiring full evaluation", function()
+    local def = dw_exercise()
+    local matching, outcome_ok = evaluator.matches_target_state(def, {
+      lines = { "beta gamma" },
+      cursor = { 1, 0 },
+      mode = "n",
+      buf_valid = true,
+    })
+    assert.equal(matching, true)
+    assert.equal(outcome_ok.correct, true)
+
+    local insert_match = evaluator.matches_target_state(def, {
+      lines = { "beta gamma" },
+      cursor = { 1, 0 },
+      mode = "i",
+      buf_valid = true,
+    })
+    assert.equal(insert_match, false)
+  end)
 end)

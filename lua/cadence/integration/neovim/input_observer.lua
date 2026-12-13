@@ -67,6 +67,7 @@ function M.new()
 
     opts = opts or {}
     local ignore_pattern = opts.ignore_cmdline_pattern or "^%s*Cadence%w*"
+    local ignore_keymaps = opts.ignore_keymaps or {}
 
     instance_counter = instance_counter + 1
     target_buf = buf
@@ -90,6 +91,10 @@ function M.new()
       local mode = vim.api.nvim_get_mode().mode
       local key_str = vim.fn.keytrans(key or "")
       local typed_str = typed ~= nil and vim.fn.keytrans(typed) or nil
+
+      if mode == "n" and typed_str ~= nil and ignore_keymaps[typed_str] then
+        return
+      end
 
       if mode == "n" and key_str == ":" then
         cmdline_start_idx = #events + 1

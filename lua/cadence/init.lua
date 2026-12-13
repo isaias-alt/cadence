@@ -2,6 +2,7 @@ local version = require("cadence.integration.neovim.version")
 local adapter_mod = require("cadence.integration.neovim.adapter")
 local keymap_inspector = require("cadence.integration.neovim.keymap_inspector")
 local env_inspector = require("cadence.integration.neovim.env_inspector")
+local auto_check_mod = require("cadence.integration.neovim.auto_check")
 local session_mod = require("cadence.core.session")
 local registry_mod = require("cadence.core.registry")
 local progress_mod = require("cadence.core.progress")
@@ -20,12 +21,87 @@ local M = {}
 local initialized = false
 local notify_enabled = true
 local ui_enabled = true
+local auto_check_enabled = true
+local auto_check_debounce_ms = 200
+local configured_keymaps = {}
+local on_result_callback = nil
 local adapter = nil
 local session = nil
 local registry = nil
 local progress = nil
 local curriculum = nil
+local auto_watcher = nil
 local configured_semantic_mappings = {}
+
+local function build_ignore_keymap_set(keymaps)
+  local set = {}
+  if type(keymaps) ~= "table" then
+    return set
+  end
+  for _, lhs in pairs(keymaps) do
+    if type(lhs) == "string" and lhs ~= "" then
+      set[keymap_inspector.normalize_lhs(lhs)] = true
+    end
+  end
+  return set
+end
+
+local function apply_exercise_keymaps(buf)
+  if not buf or not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
+  local actions = {
+    check = function()
+      M.check()
+    end,
+    retry = function()
+      M.retry()
+    end,
+    hint = function()
+      M.hint()
+    end,
+    cancel = function()
+      M.cancel()
+    end,
+  }
+  for name, lhs in pairs(configured_keymaps) do
+    local handler = actions[name]
+    if handler and type(lhs) == "string" and lhs ~= "" then
+      vim.keymap.set("n", lhs, handler, {
+        buffer = buf,
+        silent = true,
+        desc = "Cadence " .. name,
+      })
+    end
+  end
+end
+
+local function stop_auto_watcher()
+  if auto_watcher then
+    auto_watcher:stop()
+  end
+end
+
+local function start_auto_watcher()
+  stop_auto_watcher()
+  if not auto_check_enabled or not adapter or not session then
+    return
+  end
+  local buf = adapter.exercise_buf()
+  if not buf then
+    return
+  end
+  auto_watcher = auto_check_mod.new({
+    debounce_ms = auto_check_debounce_ms,
+    is_ready = function()
+      return session ~= nil and session:matches_target()
+    end,
+    on_match = function()
+      M.check()
+    end,
+  })
+  auto_watcher:start(buf)
+end
 
 local function ensure_initialized()
   if initialized then
@@ -46,6 +122,7 @@ function M.setup(opts)
     return false, version_err
   end
 
+  stop_auto_watcher()
   if session and session:status() == "active" then
     session:cancel()
   end
@@ -53,6 +130,10 @@ function M.setup(opts)
 
   notify_enabled = opts.notify ~= false
   ui_enabled = opts.ui ~= false
+  auto_check_enabled = opts.auto_check ~= false
+  auto_check_debounce_ms = type(opts.auto_check_debounce_ms) == "number" and opts.auto_check_debounce_ms or 200
+  configured_keymaps = type(opts.keymaps) == "table" and opts.keymaps or {}
+  on_result_callback = type(opts.on_result) == "function" and opts.on_result or nil
   registry = registry_mod.new()
 
   if opts.load_core ~= false then
@@ -112,7 +193,9 @@ function M.setup(opts)
   end
 
   configured_semantic_mappings = normalized_semantic
-  adapter = adapter_mod.new()
+  adapter = adapter_mod.new({
+    ignore_keymaps = build_ignore_keymap_set(configured_keymaps),
+  })
   session = session_mod.new(adapter, evaluator_mod, {
     semantic_mappings = normalized_semantic,
   })
@@ -183,9 +266,15 @@ function M.start(exercise_or_id)
   end
 
   ui.close_result()
+  stop_auto_watcher()
   local ok, info_or_err = session:start(definition)
-  if ok and ui_enabled and adapter then
-    ui.render_banner(adapter.exercise_buf(), info_or_err)
+  if ok and adapter then
+    local buf = adapter.exercise_buf()
+    apply_exercise_keymaps(buf)
+    if ui_enabled then
+      ui.render_banner(buf, info_or_err)
+    end
+    start_auto_watcher()
   end
   return ok, info_or_err
 end
@@ -204,6 +293,7 @@ function M.next()
   end
 
   if session:status() == "active" then
+    stop_auto_watcher()
     session:cancel()
   end
 
@@ -214,6 +304,7 @@ function M.check()
   if not session then
     return false, "no active exercise session"
   end
+  stop_auto_watcher()
   local active = session:current()
   local active_exercise = active and active.exercise or nil
   local ok, result_or_err = session:check()
@@ -224,6 +315,9 @@ function M.check()
     if ui_enabled then
       ui.show_result(result_or_err)
     end
+    if on_result_callback then
+      on_result_callback(result_or_err)
+    end
   end
   return ok, result_or_err
 end
@@ -232,6 +326,7 @@ function M.cancel()
   if not session then
     return false, "no active exercise session"
   end
+  stop_auto_watcher()
   ui.close_result()
   return session:cancel()
 end
@@ -240,10 +335,16 @@ function M.retry()
   if not session then
     return false, "no exercise to retry"
   end
+  stop_auto_watcher()
   ui.close_result()
   local ok, info_or_err = session:retry()
-  if ok and ui_enabled and adapter then
-    ui.render_banner(adapter.exercise_buf(), info_or_err)
+  if ok and adapter then
+    local buf = adapter.exercise_buf()
+    apply_exercise_keymaps(buf)
+    if ui_enabled then
+      ui.render_banner(buf, info_or_err)
+    end
+    start_auto_watcher()
   end
   return ok, info_or_err
 end
@@ -340,6 +441,7 @@ function M.review()
 end
 
 function M.reset()
+  stop_auto_watcher()
   if session and session:status() == "active" then
     session:cancel()
   end
@@ -347,11 +449,16 @@ function M.reset()
   initialized = false
   notify_enabled = true
   ui_enabled = true
+  auto_check_enabled = true
+  auto_check_debounce_ms = 200
+  configured_keymaps = {}
+  on_result_callback = nil
   adapter = nil
   session = nil
   registry = nil
   progress = nil
   curriculum = nil
+  auto_watcher = nil
   configured_semantic_mappings = {}
 end
 
