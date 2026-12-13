@@ -267,6 +267,27 @@ local function validate_location_items(items, line_count, label, errors)
   return normalized
 end
 
+local function validate_tabs(tabs, errors)
+  if tabs == nil then
+    return nil
+  end
+  if type(tabs) ~= "table" or #tabs == 0 then
+    table.insert(errors, "initial_state.tabs must be a non-empty list")
+    return nil
+  end
+  local normalized = {}
+  for i, item in ipairs(tabs) do
+    if type(item) ~= "table" or not is_string_array(item.lines, false) then
+      table.insert(errors, "initial_state.tabs[" .. i .. "] must be a table with non-empty lines")
+    else
+      table.insert(normalized, {
+        lines = copy_array(item.lines),
+      })
+    end
+  end
+  return normalized
+end
+
 local function validate_alternate_buffer(spec, errors)
   if spec == nil then
     return nil
@@ -492,6 +513,7 @@ function M.validate(definition)
   local initial_diagnostics = nil
   local initial_isolated_tab = false
   local initial_splits = nil
+  local initial_tabs = nil
   if type(initial) ~= "table" then
     table.insert(errors, "initial_state must be a table")
   else
@@ -547,6 +569,10 @@ function M.validate(definition)
       end
     end
     initial_splits = validate_splits(initial.splits, errors)
+    initial_tabs = validate_tabs(initial.tabs, errors)
+    if initial_tabs ~= nil and not initial_isolated_tab then
+      initial_isolated_tab = true
+    end
   end
 
   local target = definition.target_state
@@ -558,6 +584,8 @@ function M.validate(definition)
   local target_window_count = nil
   local target_active_window_lines = nil
   local target_active_buffer_lines = nil
+  local target_tab_count = nil
+  local target_active_tab_lines = nil
   if type(target) ~= "table" then
     table.insert(errors, "target_state must be a table")
   else
@@ -617,6 +645,21 @@ function M.validate(definition)
         target_active_buffer_lines = copy_array(target.active_buffer_lines)
       end
     end
+    if target.tab_count ~= nil then
+      local n = target.tab_count
+      if type(n) ~= "number" or math.floor(n) ~= n or n < 1 then
+        table.insert(errors, "target_state.tab_count must be an integer >= 1")
+      else
+        target_tab_count = n
+      end
+    end
+    if target.active_tab_lines ~= nil then
+      if not is_string_array(target.active_tab_lines, false) then
+        table.insert(errors, "target_state.active_tab_lines must be a non-empty string array")
+      else
+        target_active_tab_lines = copy_array(target.active_tab_lines)
+      end
+    end
   end
 
   local expected_operations = {}
@@ -667,6 +710,7 @@ function M.validate(definition)
       diagnostics = initial_diagnostics,
       isolated_tab = initial_isolated_tab,
       splits = initial_splits,
+      tabs = initial_tabs,
     },
     target_state = {
       lines = target_lines,
@@ -677,6 +721,8 @@ function M.validate(definition)
       window_count = target_window_count,
       active_window_lines = target_active_window_lines,
       active_buffer_lines = target_active_buffer_lines,
+      tab_count = target_tab_count,
+      active_tab_lines = target_active_tab_lines,
     },
     expected_operations = expected_operations,
     relevant_keys = relevant_keys,

@@ -220,6 +220,12 @@ function M.new(cadence)
     if ex.target_state.active_buffer_lines then
       add_line(lines, hls, "  Active buffer: " .. ex.target_state.active_buffer_lines[1], "DiagnosticInfo")
     end
+    if ex.target_state.tab_count then
+      add_line(lines, hls, "  Tabs: " .. tostring(ex.target_state.tab_count), "DiagnosticInfo")
+    end
+    if ex.target_state.active_tab_lines then
+      add_line(lines, hls, "  Active tab: " .. ex.target_state.active_tab_lines[1], "DiagnosticInfo")
+    end
     add_line(lines, hls, "")
 
     add_line(lines, hls, "HISTORY", "Title")
@@ -792,6 +798,9 @@ function M.new(cadence)
     if live_outcome.buffer_match == false then
       return "Active buffer mismatch - switch/edit target buffer or :CadenceRetry", "DiagnosticInfo"
     end
+    if live_outcome.tab_match == false then
+      return "Tab layout mismatch - check tab pages or :CadenceRetry", "DiagnosticInfo"
+    end
     if live_outcome.correct then
       return "Target state matched - awaiting operation/check", "DiagnosticOk"
     end
@@ -845,6 +854,12 @@ function M.new(cadence)
     end
     if ex.target_state.active_buffer_lines then
       add_line(lines, hls, "  Active buffer: " .. ex.target_state.active_buffer_lines[1], "DiagnosticInfo")
+    end
+    if ex.target_state.tab_count then
+      add_line(lines, hls, "  Tabs: " .. tostring(ex.target_state.tab_count), "DiagnosticInfo")
+    end
+    if ex.target_state.active_tab_lines then
+      add_line(lines, hls, "  Active tab: " .. ex.target_state.active_tab_lines[1], "DiagnosticInfo")
     end
 
     if info.adaptation and info.adaptation.banner_notes and #info.adaptation.banner_notes > 0 then

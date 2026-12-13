@@ -439,4 +439,20 @@ describe("evaluation.evidence", function()
     assert.equal(summary.operations[2].kind, "motion")
     assert.equal(summary.operations[2].key, "<C-^>")
   end)
+
+  it("attributes gt and gT tab navigation motions", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "g", typed = "g", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "t", typed = "t", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "g", typed = "g", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "T", typed = "T", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    assert.equal(#summary.operations, 2)
+    assert.equal(summary.operations[1].kind, "motion")
+    assert.equal(summary.operations[1].key, "gt")
+    assert.equal(summary.operations[2].kind, "motion")
+    assert.equal(summary.operations[2].key, "gT")
+  end)
 end)

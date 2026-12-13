@@ -60,6 +60,7 @@ function M.new(opts)
     self:stop()
     start_opts = start_opts or {}
     local target_tab = start_opts.target_tab or nil
+    local baseline_tabs = start_opts.baseline_tabs or nil
     local allowed_bufs = start_opts.allowed_bufs or nil
 
     local valid_allowed_count = 0
@@ -72,11 +73,14 @@ function M.new(opts)
     end
     local multi_buf = valid_allowed_count > 1
 
-    if not target_tab and valid_allowed_count == 0 and (not buf or not vim.api.nvim_buf_is_valid(buf)) then
+    if not target_tab and not baseline_tabs and valid_allowed_count == 0 and (not buf or not vim.api.nvim_buf_is_valid(buf)) then
       return
     end
 
     local function in_scope()
+      if baseline_tabs ~= nil then
+        return not baseline_tabs[vim.api.nvim_get_current_tabpage()]
+      end
       if target_tab ~= nil then
         return vim.api.nvim_tabpage_is_valid(target_tab)
           and vim.api.nvim_get_current_tabpage() == target_tab
@@ -94,16 +98,19 @@ function M.new(opts)
     aug = vim.api.nvim_create_augroup("CadenceAutoCheck_" .. tostring(instance_counter), { clear = true })
     ns = vim.api.nvim_create_namespace("cadence_auto_check_" .. tostring(instance_counter))
 
-    if target_tab ~= nil then
-      vim.api.nvim_create_autocmd({ "CursorMoved", "TextChanged", "ModeChanged", "WinEnter", "WinNew", "WinClosed" }, {
-        group = aug,
-        callback = function()
-          if not active or not in_scope() then
-            return
-          end
-          schedule_check()
-        end,
-      })
+    if target_tab ~= nil or baseline_tabs ~= nil then
+      vim.api.nvim_create_autocmd(
+        { "CursorMoved", "TextChanged", "ModeChanged", "WinEnter", "WinNew", "WinClosed", "TabEnter", "TabNew", "TabClosed" },
+        {
+          group = aug,
+          callback = function()
+            if not active or not in_scope() then
+              return
+            end
+            schedule_check()
+          end,
+        }
+      )
     elseif multi_buf then
       vim.api.nvim_create_autocmd({ "CursorMoved", "TextChanged", "ModeChanged", "BufEnter" }, {
         group = aug,

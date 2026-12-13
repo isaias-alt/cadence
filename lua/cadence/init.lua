@@ -97,6 +97,7 @@ local function start_auto_watcher()
   end
   local buf = adapter.exercise_buf()
   local tab = adapter.exercise_tab and adapter.exercise_tab() or nil
+  local baseline_tabs = adapter.baseline_tabs and adapter.baseline_tabs() or nil
   local allowed_bufs = {}
   if adapter.exercise_bufs then
     for _, b in ipairs(adapter.exercise_bufs()) do
@@ -123,7 +124,7 @@ local function start_auto_watcher()
       M.check()
     end,
   })
-  auto_watcher:start(buf, { target_tab = tab, allowed_bufs = allowed_bufs })
+  auto_watcher:start(buf, { target_tab = tab, baseline_tabs = baseline_tabs, allowed_bufs = allowed_bufs })
 end
 
 local function ensure_initialized()
@@ -194,6 +195,7 @@ function M.setup(opts)
     session:cancel()
   end
   ui.close_result()
+  resume_hub_after_tab = false
 
   notify_enabled = opts.notify ~= false
   ui_enabled = opts.ui ~= false
@@ -337,7 +339,11 @@ function M.start(exercise_or_id)
   ui.close_result()
   stop_auto_watcher()
 
-  local wants_isolated_tab = type(definition.initial_state) == "table" and definition.initial_state.isolated_tab == true
+  local wants_isolated_tab = type(definition.initial_state) == "table"
+    and (
+      definition.initial_state.isolated_tab == true
+      or (type(definition.initial_state.tabs) == "table" and #definition.initial_state.tabs > 0)
+    )
 
   if wants_isolated_tab then
     if hub and hub:is_open() then
@@ -346,7 +352,12 @@ function M.start(exercise_or_id)
     end
     adapter.set_target_win(nil)
   else
-    if layout_mode == "float" and hub and not hub:is_open() then
+    if resume_hub_after_tab and hub then
+      resume_hub_after_tab = false
+      if not hub:is_open() then
+        hub:open({ skip_menu = true })
+      end
+    elseif layout_mode == "float" and hub and not hub:is_open() then
       hub:open({ skip_menu = true })
     end
     local using_hub = hub ~= nil and hub:is_open()

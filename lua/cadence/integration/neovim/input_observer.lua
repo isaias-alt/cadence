@@ -32,6 +32,7 @@ function M.new()
   local aug = nil
   local target_buf = nil
   local target_tab = nil
+  local baseline_tabs = nil
   local allowed_bufs = nil
   local was_in_allowed = true
   local in_ex_cmd = false
@@ -60,6 +61,9 @@ function M.new()
   end
 
   local function in_scope()
+    if baseline_tabs ~= nil then
+      return not baseline_tabs[vim.api.nvim_get_current_tabpage()]
+    end
     if target_tab ~= nil then
       return vim.api.nvim_tabpage_is_valid(target_tab)
         and vim.api.nvim_get_current_tabpage() == target_tab
@@ -105,6 +109,7 @@ function M.new()
     active_run_id = run_id
     target_buf = buf
     target_tab = opts.target_tab or nil
+    baseline_tabs = opts.baseline_tabs or nil
     allowed_bufs = {}
     if type(opts.allowed_bufs) == "table" then
       for b, flag in pairs(opts.allowed_bufs) do
@@ -258,7 +263,7 @@ function M.new()
     vim.api.nvim_create_autocmd("BufEnter", {
       group = aug,
       callback = function(ev)
-        if not active or target_tab ~= nil then
+        if not active or target_tab ~= nil or baseline_tabs ~= nil then
           return
         end
         local now_in_allowed = is_allowed_buf(ev.buf)
@@ -324,6 +329,7 @@ function M.new()
     end
     target_buf = nil
     target_tab = nil
+    baseline_tabs = nil
     allowed_bufs = nil
     was_in_allowed = true
     last_undo_by_buf = {}

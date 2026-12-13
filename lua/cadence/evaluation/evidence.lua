@@ -81,6 +81,8 @@ local G_MOTIONS = {
   ["#"] = true,
   [";"] = true,
   [","] = true,
+  t = true,
+  T = true,
 }
 
 local VISUAL_MODES = {

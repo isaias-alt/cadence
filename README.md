@@ -24,7 +24,7 @@ nvim --clean --cmd "set rtp+=."
 
 3. Navigate exercises with `j`/`k`, inspect live previews on the right pane, and press `<CR>` to start. When you reach the target state in Normal mode, hybrid auto-check evaluates automatically after a short debounce (~200ms), or submit anytime with `:CadenceCheck`.
 
-Built-in curriculum includes **55 interactive exercises across 21 topics**: basic/word/line/document/character navigation, operators, text objects, insert entries, visual editing, search, replacement, registers, repeat/undo, marks/jumps, Ex commands, Neovim native folds/quickfix/diagnostics/splits (window exercises run inside an isolated scratch tab), multi-concept challenges, and optional macros.
+Built-in curriculum includes **77 interactive exercises across 23 topics**: basic/word/line/document/character navigation, operators (`d`/`c`/`y`/`gU`/`>>`), text objects (`iw`/`i"`/`a(`/`i{`/`it`/`ip`), insert entries, visual editing (character, line, and Visual Block `<C-v>`), search, replacement, registers, repeat/undo/redo (`u`, `<C-r>`, `.`), marks/jumps/change list (`'a`, `<C-o>`, `<C-i>`, `g;`), Ex commands (`:sort`, `:g`, `:join`, `:normal`, `:move`, `:copy`), Neovim native folds/quickfix/location list/diagnostics/alternate buffers/splits/tabs (window and tab exercises run inside isolated scratch tabs), multi-concept challenges, and optional macros.
 
 ## Workspace shortcuts
 

@@ -249,6 +249,9 @@ local function build_feedback(status, outcome, operation_status, confidence, rea
   if outcome.buffer_match == false then
     table.insert(messages, "Active buffer content does not match the target buffer.")
   end
+  if outcome.tab_match == false then
+    table.insert(messages, "Final tab layout or active tab does not match the target state.")
+  end
 
   if status == "successful" then
     if confidence == "high" then
@@ -311,6 +314,15 @@ function M.matches_target_state(exercise, final_snapshot)
     buffer_match = buf_valid and lines_equal(active_lines, target.active_buffer_lines)
   end
 
+  local tab_match = nil
+  if target.tab_count ~= nil or target.active_tab_lines ~= nil then
+    local tabs = final_snapshot and final_snapshot.tabs or nil
+    local count_ok = target.tab_count == nil or (tabs ~= nil and tabs.count == target.tab_count)
+    local active_ok = target.active_tab_lines == nil
+      or (tabs ~= nil and lines_equal(tabs.active_lines, target.active_tab_lines))
+    tab_match = buf_valid and count_ok and active_ok
+  end
+
   local outcome_correct = buf_valid
     and lines_match
     and (cursor_match ~= false)
@@ -318,6 +330,7 @@ function M.matches_target_state(exercise, final_snapshot)
     and (fold_match ~= false)
     and (window_match ~= false)
     and (buffer_match ~= false)
+    and (tab_match ~= false)
 
   local outcome = {
     buf_valid = buf_valid,
@@ -328,6 +341,7 @@ function M.matches_target_state(exercise, final_snapshot)
     fold_match = fold_match,
     window_match = window_match,
     buffer_match = buffer_match,
+    tab_match = tab_match,
     expected_lines = target.lines,
     actual_lines = final_snapshot and final_snapshot.lines or {},
     expected_cursor = target.cursor,
