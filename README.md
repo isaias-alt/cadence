@@ -33,6 +33,7 @@ Local one-key actions apply only inside Cadence's read-only Menu and Result pane
 | Menu | `j`/`k`, `<CR>` | Move selection and start/repeat exercise or topic |
 | Menu | `1` `2` `3` `4` / `<Tab>` | Switch tabs (`Exercises`, `Curriculum`, `Progress`, `Environment`) |
 | Menu | `R` | Start a recommended review exercise |
+| Menu | `X` | Reset all progress (with confirmation) |
 | Menu | `q` / `<Esc>` | Close Cadence and restore your window |
 | Result | `n` / `<CR>` | Start next exercise (or retry on failure) |
 | Result | `r` | Retry the same exercise |
@@ -55,6 +56,7 @@ Local one-key actions apply only inside Cadence's read-only Menu and Result pane
 | `:CadenceList [topic]` | List available exercises, optionally filtered by topic |
 | `:CadenceCurriculum` | Show curriculum topics, prerequisites, completion, and skippable topics |
 | `:CadenceProgress` | Show attempt summary, skill proficiency, and weak areas |
+| `:CadenceResetProgress[!]` | Delete all recorded progress history (add `!` to skip confirmation) |
 | `:CadenceInspect` | Inspect Neovim options, shadowed core keys, and semantic declarations |
 | `:CadenceDismiss` | Close the standalone evaluation result float |
 

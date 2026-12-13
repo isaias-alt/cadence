@@ -161,6 +161,21 @@ describe("interface.neovim.hub (:Cadence dual-pane studio)", function()
     assert.equal(cadence.hub_mode(), "result")
     assert.equal(cadence.last_result().status, "successful")
 
+    feed("m")
+    assert.equal(cadence.hub_mode(), "menu")
+    feed("3")
+    local orig_select = vim.ui.select
+    vim.ui.select = function(items, _, on_choice)
+      on_choice(items[2])
+    end
+    feed("X")
+    vim.ui.select = orig_select
+    assert.equal(cadence.progress().total_attempts, 0)
+
+    feed("1")
+    local menu_reset = table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_get_current_buf(), 0, -1, false), "\n")
+    assert.equal(menu_reset:find("[x]", 1, true), nil)
+
     cadence.close()
   end)
 end)

@@ -127,4 +127,22 @@ describe("core.progress", function()
     assert.equal(recs[1].exercise.id, "nav-count-3j")
     assert.equal(recs[2].exercise.id, "nav-vertical-j")
   end)
+
+  it("clears all attempt history and persists empty state through the store", function()
+    local store = create_memory_store(nil, nil)
+    local prog = progress_mod.new(store)
+    local ex = { id = "delete-word-dw", skills = { "operators" } }
+
+    assert.truthy(prog:record_attempt(ex, make_result("delete-word-dw", "successful", "high")))
+    assert.equal(#prog:attempts(), 1)
+
+    local ok = prog:clear()
+    assert.truthy(ok)
+    assert.equal(#prog:attempts(), 0)
+    assert.equal(prog:summary().total_attempts, 0)
+    assert.equal(prog:skill_proficiency("operators").state, "not_introduced")
+
+    local reloaded = progress_mod.new(store)
+    assert.equal(#reloaded:attempts(), 0)
+  end)
 end)

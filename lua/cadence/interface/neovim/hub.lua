@@ -517,13 +517,16 @@ function M.new(cadence)
     end
 
     write_readonly(menu_buf, menu_hl_ns, lines, hls)
+    local footer = active_tab == "progress"
+        and "1-4 Tabs  R Review  X Reset  q Close"
+      or "<CR> Start  1-4 Tabs  R Review  q Close"
     ws:set_left_buf(menu_buf, {
       number = true,
       relativenumber = true,
       cursorline = true,
       wrap = false,
       title = "Cadence",
-      footer = "<CR> Start  1-4 Tabs  R Review  q Close",
+      footer = footer,
     })
     ws:focus_left()
     pcall(vim.api.nvim_win_set_cursor, ws:left_win(), { math.min(target_row, #lines), 0 })
@@ -586,6 +589,15 @@ function M.new(cadence)
     end, map_opts)
     vim.keymap.set("n", "R", function()
       cadence.review()
+    end, map_opts)
+    vim.keymap.set("n", "X", function()
+      vim.ui.select({ "Cancel", "Reset all progress" }, {
+        prompt = "Delete all Cadence progress history?",
+      }, function(choice)
+        if choice == "Reset all progress" then
+          cadence.reset_progress()
+        end
+      end)
     end, map_opts)
     vim.keymap.set("n", "q", function()
       hub:close()

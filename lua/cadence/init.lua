@@ -508,6 +508,18 @@ function M.progress()
   return progress:summary()
 end
 
+function M.reset_progress()
+  local ready, init_err = ensure_initialized()
+  if not ready then
+    return false, init_err
+  end
+  local ok, err = progress:clear()
+  if ok and hub and hub:is_open() and hub:mode() == "menu" then
+    hub:show_menu()
+  end
+  return ok, err
+end
+
 function M.exercise_stats(exercise_id)
   ensure_initialized()
   return progress:exercise_stats(exercise_id)

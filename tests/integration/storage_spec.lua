@@ -85,6 +85,26 @@ describe("infrastructure.storage.json_store and progress persistence", function(
 
     feed(":CadenceProgress<CR>")
 
+    local orig_select = vim.ui.select
+    vim.ui.select = function(items, _, on_choice)
+      on_choice(items[1])
+    end
+    feed(":CadenceResetProgress<CR>")
+    vim.ui.select = orig_select
+    assert.equal(cadence.progress().total_attempts, 1)
+
+    feed(":CadenceResetProgress!<CR>")
+    assert.equal(cadence.progress().total_attempts, 0)
+
+    cadence.reset()
+    assert.truthy(cadence.setup({
+      notify = false,
+      ui = false,
+      persist = true,
+      storage_path = path,
+    }))
+    assert.equal(cadence.progress().total_attempts, 0)
+
     vim.fn.delete(dir, "rf")
   end)
 end)

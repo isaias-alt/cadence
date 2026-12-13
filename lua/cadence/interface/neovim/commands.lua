@@ -305,6 +305,35 @@ function M.register(cadence)
     desc = "Show Cadence progress summary",
   })
 
+  vim.api.nvim_create_user_command("CadenceResetProgress", function(opts)
+    local function perform_reset()
+      local ok, err = cadence.reset_progress()
+      if not ok then
+        emit(cadence, "Cadence: " .. tostring(err), vim.log.levels.ERROR)
+        return
+      end
+      emit(cadence, "Cadence: progress history cleared.", vim.log.levels.INFO)
+    end
+
+    if opts.bang then
+      perform_reset()
+      return
+    end
+
+    vim.ui.select({ "Cancel", "Reset all progress" }, {
+      prompt = "Delete all Cadence progress history?",
+    }, function(choice)
+      if choice == "Reset all progress" then
+        perform_reset()
+      end
+    end)
+  end, {
+    nargs = 0,
+    bang = true,
+    force = true,
+    desc = "Clear all Cadence progress history (use ! to skip confirmation)",
+  })
+
   vim.api.nvim_create_user_command("CadenceInspect", function()
     local report = cadence.inspect_environment()
     emit(cadence, M.format_environment_report(report), vim.log.levels.INFO)

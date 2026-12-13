@@ -79,6 +79,21 @@ function M.new(store, opts)
     return initial_load_error
   end
 
+  function progress:clear()
+    attempts = {}
+    initial_load_error = nil
+    if store and type(store.save) == "function" then
+      local ok, save_err = store.save({
+        schema_version = M.SCHEMA_VERSION,
+        attempts = {},
+      })
+      if not ok then
+        return false, save_err
+      end
+    end
+    return true
+  end
+
   function progress:record_attempt(exercise, result)
     local record = {
       attempt_id = #attempts + 1,
