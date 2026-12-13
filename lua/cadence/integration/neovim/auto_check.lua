@@ -60,7 +60,19 @@ function M.new(opts)
     self:stop()
     start_opts = start_opts or {}
     local target_tab = start_opts.target_tab or nil
-    if not target_tab and (not buf or not vim.api.nvim_buf_is_valid(buf)) then
+    local allowed_bufs = start_opts.allowed_bufs or nil
+
+    local valid_allowed_count = 0
+    if type(allowed_bufs) == "table" then
+      for b, flag in pairs(allowed_bufs) do
+        if flag and vim.api.nvim_buf_is_valid(b) then
+          valid_allowed_count = valid_allowed_count + 1
+        end
+      end
+    end
+    local multi_buf = valid_allowed_count > 1
+
+    if not target_tab and valid_allowed_count == 0 and (not buf or not vim.api.nvim_buf_is_valid(buf)) then
       return
     end
 
@@ -69,7 +81,11 @@ function M.new(opts)
         return vim.api.nvim_tabpage_is_valid(target_tab)
           and vim.api.nvim_get_current_tabpage() == target_tab
       end
-      return buf ~= nil and vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_get_current_buf() == buf
+      local cur = vim.api.nvim_get_current_buf()
+      if type(allowed_bufs) == "table" then
+        return allowed_bufs[cur] == true
+      end
+      return buf ~= nil and vim.api.nvim_buf_is_valid(buf) and cur == buf
     end
 
     instance_counter = instance_counter + 1
@@ -80,6 +96,16 @@ function M.new(opts)
 
     if target_tab ~= nil then
       vim.api.nvim_create_autocmd({ "CursorMoved", "TextChanged", "ModeChanged", "WinEnter", "WinNew", "WinClosed" }, {
+        group = aug,
+        callback = function()
+          if not active or not in_scope() then
+            return
+          end
+          schedule_check()
+        end,
+      })
+    elseif multi_buf then
+      vim.api.nvim_create_autocmd({ "CursorMoved", "TextChanged", "ModeChanged", "BufEnter" }, {
         group = aug,
         callback = function()
           if not active or not in_scope() then

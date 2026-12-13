@@ -56,6 +56,7 @@ function M.new(opts)
   local exercise_buf = nil
   local exercise_win = nil
   local exercise_tab = nil
+  local exercise_bufs = {}
   local target_win = opts.target_win or nil
   local ignore_keymaps = opts.ignore_keymaps or {}
 
@@ -90,6 +91,7 @@ function M.new(opts)
     local prev_cursor = nil
     local prev_win_options = nil
     local extra_bufs = {}
+    local owned_bufs = {}
 
     if is_isolated_tab then
       local orig_win = vim.api.nvim_get_current_win()
@@ -103,6 +105,7 @@ function M.new(opts)
         exercise_tab = vim.api.nvim_get_current_tabpage(),
         extra_bufs = extra_bufs,
         quickfix = nil,
+        loclist = nil,
         switchbuf = nil,
       }
       table.insert(extra_bufs, tab_initial_buf)
@@ -125,16 +128,19 @@ function M.new(opts)
         win_options = prev_win_options,
         extra_bufs = extra_bufs,
         quickfix = nil,
+        loclist = nil,
         switchbuf = nil,
       }
     end
 
+    local has_alt_buf = exercise.initial_state.alternate_buffer ~= nil
     local buf = vim.api.nvim_create_buf(false, true)
     vim.api.nvim_set_option_value("buftype", "nofile", { buf = buf })
-    vim.api.nvim_set_option_value("bufhidden", "wipe", { buf = buf })
+    vim.api.nvim_set_option_value("bufhidden", has_alt_buf and "hide" or "wipe", { buf = buf })
     vim.api.nvim_set_option_value("swapfile", false, { buf = buf })
     vim.api.nvim_set_option_value("modeline", false, { buf = buf })
     vim.api.nvim_set_option_value("modifiable", true, { buf = buf })
+    table.insert(owned_bufs, buf)
 
     if exercise.initial_state.buffer_options then
       for name, value in pairs(exercise.initial_state.buffer_options) do
@@ -150,6 +156,25 @@ function M.new(opts)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, exercise.initial_state.lines)
     vim.api.nvim_set_option_value("undolevels", prev_ul, { buf = buf })
 
+    if has_alt_buf then
+      local alt_buf = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_set_option_value("buftype", "nofile", { buf = alt_buf })
+      vim.api.nvim_set_option_value("bufhidden", "hide", { buf = alt_buf })
+      vim.api.nvim_set_option_value("swapfile", false, { buf = alt_buf })
+      vim.api.nvim_set_option_value("modeline", false, { buf = alt_buf })
+      vim.api.nvim_set_option_value("modifiable", true, { buf = alt_buf })
+      local alt_ul = vim.api.nvim_get_option_value("undolevels", { buf = alt_buf })
+      vim.api.nvim_set_option_value("undolevels", -1, { buf = alt_buf })
+      vim.api.nvim_buf_set_lines(alt_buf, 0, -1, false, exercise.initial_state.alternate_buffer.lines)
+      vim.api.nvim_set_option_value("undolevels", alt_ul, { buf = alt_buf })
+      table.insert(extra_bufs, alt_buf)
+      table.insert(owned_bufs, alt_buf)
+      vim.api.nvim_win_call(win, function()
+        vim.cmd("silent keepjumps buffer " .. tostring(alt_buf))
+        vim.cmd("silent keepjumps buffer " .. tostring(buf))
+      end)
+    end
+
     if is_isolated_tab and exercise.initial_state.splits and #exercise.initial_state.splits > 0 then
       for _, split in ipairs(exercise.initial_state.splits) do
         vim.cmd(split.direction == "horizontal" and "botright new" or "botright vnew")
@@ -160,6 +185,7 @@ function M.new(opts)
         vim.api.nvim_set_option_value("modeline", false, { buf = split_buf })
         vim.api.nvim_buf_set_lines(split_buf, 0, -1, false, split.lines)
         table.insert(extra_bufs, split_buf)
+        table.insert(owned_bufs, split_buf)
       end
       if vim.api.nvim_win_is_valid(win) then
         vim.api.nvim_set_current_win(win)
@@ -188,6 +214,27 @@ function M.new(opts)
       vim.fn.setqflist({}, "r", { title = "Cadence", items = qf_items })
     end
 
+    if exercise.initial_state.loclist and #exercise.initial_state.loclist > 0 then
+      saved_env.loclist = {
+        win = win,
+        data = vim.fn.getloclist(win, { all = 1 }),
+      }
+      local loc_items = {}
+      for _, item in ipairs(exercise.initial_state.loclist) do
+        table.insert(loc_items, {
+          bufnr = buf,
+          lnum = item.lnum,
+          col = item.col,
+          text = item.text,
+        })
+      end
+      vim.fn.setloclist(win, {}, "r", {
+        title = "Cadence",
+        items = loc_items,
+        idx = exercise.initial_state.loclist_idx or 1,
+      })
+    end
+
     if exercise.initial_state.diagnostics and #exercise.initial_state.diagnostics > 0 then
       local diag_items = {}
       for _, item in ipairs(exercise.initial_state.diagnostics) do
@@ -211,11 +258,25 @@ function M.new(opts)
     exercise_buf = buf
     exercise_win = win
     exercise_tab = is_isolated_tab and saved_env.exercise_tab or nil
+    exercise_bufs = owned_bufs
     return true
   end
 
+  local function build_allowed_buf_set()
+    local set = {}
+    for _, b in ipairs(exercise_bufs) do
+      if b and vim.api.nvim_buf_is_valid(b) then
+        set[b] = true
+      end
+    end
+    if exercise_buf and vim.api.nvim_buf_is_valid(exercise_buf) then
+      set[exercise_buf] = true
+    end
+    return set
+  end
+
   function adapter.capture_state()
-    return state_observer.capture(exercise_buf, exercise_win, exercise_tab)
+    return state_observer.capture(exercise_buf, exercise_win, exercise_tab, build_allowed_buf_set())
   end
 
   function adapter.start_observation()
@@ -224,6 +285,7 @@ function M.new(opts)
         ignore_cmdline_pattern = opts.ignore_cmdline_pattern or "^%s*Cadence%w*",
         ignore_keymaps = ignore_keymaps,
         target_tab = exercise_tab,
+        allowed_bufs = build_allowed_buf_set(),
       })
     end
   end
@@ -244,6 +306,7 @@ function M.new(opts)
     exercise_buf = nil
     exercise_win = nil
     exercise_tab = nil
+    exercise_bufs = {}
 
     if env and env.isolated_tab then
       if env.prev_tab and vim.api.nvim_tabpage_is_valid(env.prev_tab) then
@@ -254,11 +317,6 @@ function M.new(opts)
           if vim.api.nvim_win_is_valid(tab_win) then
             pcall(vim.api.nvim_win_close, tab_win, true)
           end
-        end
-      end
-      for _, extra_buf in ipairs(env.extra_bufs or {}) do
-        if vim.api.nvim_buf_is_valid(extra_buf) then
-          pcall(vim.api.nvim_buf_delete, extra_buf, { force = true })
         end
       end
       if env.prev_win and vim.api.nvim_win_is_valid(env.prev_win) then
@@ -286,6 +344,25 @@ function M.new(opts)
       end
     end
 
+    if env and env.loclist ~= nil and vim.api.nvim_win_is_valid(env.loclist.win) then
+      if (env.loclist.data.winid or 0) == 0 then
+        pcall(vim.api.nvim_win_call, env.loclist.win, function()
+          vim.cmd("lclose")
+        end)
+      end
+      pcall(vim.fn.setloclist, env.loclist.win, {}, "r", {
+        title = env.loclist.data.title or "",
+        items = env.loclist.data.items or {},
+        idx = env.loclist.data.idx or 1,
+      })
+    end
+
+    for _, extra_buf in ipairs(env and env.extra_bufs or {}) do
+      if vim.api.nvim_buf_is_valid(extra_buf) then
+        pcall(vim.api.nvim_buf_delete, extra_buf, { force = true })
+      end
+    end
+
     if buf and vim.api.nvim_buf_is_valid(buf) then
       pcall(vim.diagnostic.reset, diag_ns, buf)
       pcall(vim.api.nvim_buf_delete, buf, { force = true })
@@ -294,6 +371,16 @@ function M.new(opts)
 
   function adapter.exercise_buf()
     return exercise_buf
+  end
+
+  function adapter.exercise_bufs()
+    local list = {}
+    for _, b in ipairs(exercise_bufs) do
+      if b and vim.api.nvim_buf_is_valid(b) then
+        table.insert(list, b)
+      end
+    end
+    return list
   end
 
   function adapter.exercise_tab()

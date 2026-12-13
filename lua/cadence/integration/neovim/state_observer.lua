@@ -69,7 +69,7 @@ local function read_windows(exercise_tab)
   }
 end
 
-function M.capture(exercise_buf, exercise_win, exercise_tab)
+function M.capture(exercise_buf, exercise_win, exercise_tab, allowed_bufs)
   local mode = vim.api.nvim_get_mode().mode
   local tab_valid = exercise_tab ~= nil and vim.api.nvim_tabpage_is_valid(exercise_tab)
   local buf_valid = exercise_buf ~= nil and vim.api.nvim_buf_is_valid(exercise_buf)
@@ -88,6 +88,7 @@ function M.capture(exercise_buf, exercise_win, exercise_tab)
       buf_valid = false,
       in_exercise_buf = false,
       lines = {},
+      active_buffer_lines = {},
       cursor = nil,
       mode = mode,
       selection = nil,
@@ -99,14 +100,38 @@ function M.capture(exercise_buf, exercise_win, exercise_tab)
   end
 
   local current_buf = vim.api.nvim_get_current_buf()
-  local in_exercise_buf = tab_valid and (vim.api.nvim_get_current_tabpage() == exercise_tab) or (current_buf == effective_buf)
+  local function is_allowed_buf(b)
+    if b == nil then
+      return false
+    end
+    if allowed_bufs ~= nil then
+      return allowed_bufs[b] == true
+    end
+    return b == effective_buf
+  end
+
+  local in_exercise_buf = false
+  if tab_valid then
+    in_exercise_buf = vim.api.nvim_get_current_tabpage() == exercise_tab
+  else
+    in_exercise_buf = is_allowed_buf(current_buf)
+  end
+
   local lines = vim.api.nvim_buf_get_lines(effective_buf, 0, -1, false)
 
+  local win_valid = exercise_win ~= nil and vim.api.nvim_win_is_valid(exercise_win)
+  local win_buf = win_valid and vim.api.nvim_win_get_buf(exercise_win) or nil
+  local win_buf_allowed = win_valid and (tab_valid or is_allowed_buf(win_buf))
+
+  local active_buffer_lines = {}
+  if win_buf_allowed and win_buf ~= nil and vim.api.nvim_buf_is_valid(win_buf) then
+    active_buffer_lines = vim.api.nvim_buf_get_lines(win_buf, 0, -1, false)
+  elseif in_exercise_buf and vim.api.nvim_buf_is_valid(current_buf) then
+    active_buffer_lines = vim.api.nvim_buf_get_lines(current_buf, 0, -1, false)
+  end
+
   local cursor = nil
-  if exercise_win ~= nil
-    and vim.api.nvim_win_is_valid(exercise_win)
-    and vim.api.nvim_win_get_buf(exercise_win) == effective_buf
-  then
+  if win_buf_allowed then
     cursor = vim.api.nvim_win_get_cursor(exercise_win)
   elseif in_exercise_buf then
     cursor = vim.api.nvim_win_get_cursor(0)
@@ -116,6 +141,7 @@ function M.capture(exercise_buf, exercise_win, exercise_tab)
     buf_valid = true,
     in_exercise_buf = in_exercise_buf,
     lines = lines,
+    active_buffer_lines = active_buffer_lines,
     cursor = cursor,
     mode = mode,
     selection = in_exercise_buf and read_selection(mode) or nil,

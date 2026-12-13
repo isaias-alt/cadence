@@ -26,16 +26,19 @@ end
 
 function M.new()
   local active = false
+  local active_run_id = 0
   local events = {}
   local ns = nil
   local aug = nil
   local target_buf = nil
   local target_tab = nil
+  local allowed_bufs = nil
+  local was_in_allowed = true
   local in_ex_cmd = false
   local in_ex_normal = false
   local cmdline_start_idx = nil
   local skip_next_c_to_n = false
-  local last_undo_state = nil
+  local last_undo_by_buf = {}
 
   local observer = {}
 
@@ -46,23 +49,14 @@ function M.new()
     table.insert(events, event)
   end
 
-  local function check_undo_transition()
-    if not active or not target_buf or not vim.api.nvim_buf_is_valid(target_buf) then
-      return
+  local function is_allowed_buf(buf)
+    if buf == nil then
+      return false
     end
-    local current = read_undo_state(target_buf)
-    if current ~= nil and last_undo_state ~= nil and current.seq_cur ~= last_undo_state.seq_cur then
-      record({
-        kind = "undo_change",
-        from_seq = last_undo_state.seq_cur,
-        to_seq = current.seq_cur,
-        from_seq_last = last_undo_state.seq_last,
-        to_seq_last = current.seq_last,
-      })
+    if allowed_bufs ~= nil then
+      return allowed_bufs[buf] == true
     end
-    if current ~= nil then
-      last_undo_state = current
-    end
+    return buf == target_buf
   end
 
   local function in_scope()
@@ -70,7 +64,31 @@ function M.new()
       return vim.api.nvim_tabpage_is_valid(target_tab)
         and vim.api.nvim_get_current_tabpage() == target_tab
     end
-    return vim.api.nvim_get_current_buf() == target_buf
+    return is_allowed_buf(vim.api.nvim_get_current_buf())
+  end
+
+  local function check_undo_transition(buf_opt)
+    local buf = buf_opt or (in_scope() and vim.api.nvim_get_current_buf() or target_buf)
+    if not active or not buf or not vim.api.nvim_buf_is_valid(buf) then
+      return
+    end
+    if not is_allowed_buf(buf) then
+      return
+    end
+    local current = read_undo_state(buf)
+    local last_state = last_undo_by_buf[buf]
+    if current ~= nil and last_state ~= nil and current.seq_cur ~= last_state.seq_cur then
+      record({
+        kind = "undo_change",
+        from_seq = last_state.seq_cur,
+        to_seq = current.seq_cur,
+        from_seq_last = last_state.seq_last,
+        to_seq_last = current.seq_last,
+      })
+    end
+    if current ~= nil then
+      last_undo_by_buf[buf] = current
+    end
   end
 
   function observer:start(buf, opts)
@@ -83,15 +101,32 @@ function M.new()
     local ignore_keymaps = opts.ignore_keymaps or {}
 
     instance_counter = instance_counter + 1
+    local run_id = instance_counter
+    active_run_id = run_id
     target_buf = buf
     target_tab = opts.target_tab or nil
+    allowed_bufs = {}
+    if type(opts.allowed_bufs) == "table" then
+      for b, flag in pairs(opts.allowed_bufs) do
+        if flag and vim.api.nvim_buf_is_valid(b) then
+          allowed_bufs[b] = true
+        end
+      end
+    end
+    if buf and vim.api.nvim_buf_is_valid(buf) then
+      allowed_bufs[buf] = true
+    end
+    was_in_allowed = is_allowed_buf(vim.api.nvim_get_current_buf())
     events = {}
     active = true
     in_ex_cmd = false
     in_ex_normal = false
     cmdline_start_idx = nil
     skip_next_c_to_n = false
-    last_undo_state = read_undo_state(buf)
+    last_undo_by_buf = {}
+    for b, _ in pairs(allowed_bufs) do
+      last_undo_by_buf[b] = read_undo_state(b)
+    end
 
     ns = vim.api.nvim_create_namespace("cadence_input_" .. tostring(instance_counter))
     aug = vim.api.nvim_create_augroup("CadenceInputObserver_" .. tostring(instance_counter), { clear = true })
@@ -220,46 +255,51 @@ function M.new()
       end,
     })
 
-    vim.api.nvim_create_autocmd({ "BufEnter", "BufLeave" }, {
+    vim.api.nvim_create_autocmd("BufEnter", {
       group = aug,
       callback = function(ev)
         if not active or target_tab ~= nil then
           return
         end
-        if ev.event == "BufLeave" and ev.buf == target_buf then
+        local now_in_allowed = is_allowed_buf(ev.buf)
+        if not now_in_allowed and was_in_allowed then
+          was_in_allowed = false
           record({ kind = "focus_change", in_exercise_buf = false })
-        elseif ev.event == "BufEnter" and ev.buf == target_buf then
+        elseif now_in_allowed and not was_in_allowed then
+          was_in_allowed = true
           record({ kind = "focus_change", in_exercise_buf = true })
         end
       end,
     })
 
-    vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
-      group = aug,
-      buffer = target_buf,
-      callback = function()
-        check_undo_transition()
-      end,
-    })
+    for watched_buf, _ in pairs(allowed_bufs) do
+      vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, {
+        group = aug,
+        buffer = watched_buf,
+        callback = function()
+          check_undo_transition(watched_buf)
+        end,
+      })
 
-    vim.api.nvim_buf_attach(target_buf, false, {
-      on_bytes = function(_, _, tick, sr, sc, _, oer, oec, _, ner, nec, _)
-        if not active then
-          return true
-        end
-        record({
-          kind = "buffer_bytes",
-          tick = tick,
-          in_ex_cmd = in_ex_cmd,
-          start_row = sr,
-          start_col = sc,
-          old_end_row = oer,
-          old_end_col = oec,
-          new_end_row = ner,
-          new_end_col = nec,
-        })
-      end,
-    })
+      vim.api.nvim_buf_attach(watched_buf, false, {
+        on_bytes = function(_, _, tick, sr, sc, _, oer, oec, _, ner, nec, _)
+          if not active or active_run_id ~= run_id then
+            return true
+          end
+          record({
+            kind = "buffer_bytes",
+            tick = tick,
+            in_ex_cmd = in_ex_cmd,
+            start_row = sr,
+            start_col = sc,
+            old_end_row = oer,
+            old_end_col = oec,
+            new_end_row = ner,
+            new_end_col = nec,
+          })
+        end,
+      })
+    end
   end
 
   function observer:peek_events()
@@ -273,6 +313,7 @@ function M.new()
     end
     check_undo_transition()
     active = false
+    active_run_id = 0
     if ns ~= nil then
       vim.on_key(nil, ns)
       ns = nil
@@ -283,6 +324,9 @@ function M.new()
     end
     target_buf = nil
     target_tab = nil
+    allowed_bufs = nil
+    was_in_allowed = true
+    last_undo_by_buf = {}
     in_ex_cmd = false
     in_ex_normal = false
     cmdline_start_idx = nil

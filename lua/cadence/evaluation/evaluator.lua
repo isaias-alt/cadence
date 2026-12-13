@@ -28,6 +28,9 @@ local function canonical_key(key)
   if type(key) ~= "string" then
     return key
   end
+  if key == "<C-6>" or key == "<c-6>" or key == "<c-^>" or key == "<C-^>" then
+    return "<C-^>"
+  end
   local ctrl = key:match("^<[cC]%-(%a)>$")
   if ctrl then
     local upper = ctrl:upper()
@@ -243,6 +246,9 @@ local function build_feedback(status, outcome, operation_status, confidence, rea
   if outcome.window_match == false then
     table.insert(messages, "Final window layout or active split does not match the target state.")
   end
+  if outcome.buffer_match == false then
+    table.insert(messages, "Active buffer content does not match the target buffer.")
+  end
 
   if status == "successful" then
     if confidence == "high" then
@@ -299,12 +305,19 @@ function M.matches_target_state(exercise, final_snapshot)
     window_match = buf_valid and count_ok and active_ok
   end
 
+  local buffer_match = nil
+  if target.active_buffer_lines ~= nil then
+    local active_lines = final_snapshot and final_snapshot.active_buffer_lines or nil
+    buffer_match = buf_valid and lines_equal(active_lines, target.active_buffer_lines)
+  end
+
   local outcome_correct = buf_valid
     and lines_match
     and (cursor_match ~= false)
     and (mode_match ~= false)
     and (fold_match ~= false)
     and (window_match ~= false)
+    and (buffer_match ~= false)
 
   local outcome = {
     buf_valid = buf_valid,
@@ -314,6 +327,7 @@ function M.matches_target_state(exercise, final_snapshot)
     mode_match = mode_match,
     fold_match = fold_match,
     window_match = window_match,
+    buffer_match = buffer_match,
     expected_lines = target.lines,
     actual_lines = final_snapshot and final_snapshot.lines or {},
     expected_cursor = target.cursor,

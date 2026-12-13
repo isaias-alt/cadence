@@ -97,6 +97,14 @@ local function start_auto_watcher()
   end
   local buf = adapter.exercise_buf()
   local tab = adapter.exercise_tab and adapter.exercise_tab() or nil
+  local allowed_bufs = {}
+  if adapter.exercise_bufs then
+    for _, b in ipairs(adapter.exercise_bufs()) do
+      allowed_bufs[b] = true
+    end
+  elseif buf then
+    allowed_bufs[buf] = true
+  end
   if not buf and not tab then
     return
   end
@@ -115,7 +123,7 @@ local function start_auto_watcher()
       M.check()
     end,
   })
-  auto_watcher:start(buf, { target_tab = tab })
+  auto_watcher:start(buf, { target_tab = tab, allowed_bufs = allowed_bufs })
 end
 
 local function ensure_initialized()
@@ -353,7 +361,13 @@ function M.start(exercise_or_id)
   local ok, info_or_err = session:start(definition)
   if ok and adapter then
     local buf = adapter.exercise_buf()
-    apply_exercise_keymaps(buf)
+    if adapter.exercise_bufs then
+      for _, b in ipairs(adapter.exercise_bufs()) do
+        apply_exercise_keymaps(b)
+      end
+    else
+      apply_exercise_keymaps(buf)
+    end
     if using_hub then
       hub:enter_practice(info_or_err, buf)
     elseif ui_enabled then

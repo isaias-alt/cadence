@@ -18,6 +18,7 @@ local CORE_MODULES = {
   "exercises/core/ex_commands.lua",
   "exercises/core/neovim_native.lua",
   "exercises/core/diagnostics.lua",
+  "exercises/core/buffers.lua",
   "exercises/core/windows.lua",
   "exercises/core/combined.lua",
   "exercises/core/challenges.lua",

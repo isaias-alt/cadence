@@ -131,4 +131,68 @@ return {
       { kind = "ex_command", pattern = "^cn" },
     },
   },
+  {
+    id = "native-loclist-lnext",
+    title = "Jump to next location list entry with :lnext",
+    description = "Move to the second window-local location entry on line 3 using :lnext (or :ln).",
+    stage = "native",
+    topic = "neovim-native",
+    kind = "focused",
+    difficulty = 2,
+    skills = { "loclist", "ex_commands" },
+    hints = {
+      "Location lists are window-local counterparts to quickfix.",
+      "Run :lnext (or :ln).",
+    },
+    evaluation_mode = "skill",
+    initial_state = {
+      lines = { "first loc match", "middle line", "second loc match" },
+      cursor = { 1, 0 },
+      mode = "n",
+      loclist = {
+        { lnum = 1, col = 1, text = "first warning" },
+        { lnum = 3, col = 1, text = "second warning" },
+      },
+    },
+    target_state = {
+      lines = { "first loc match", "middle line", "second loc match" },
+      cursor = { 3, 0 },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "ex_command", pattern = "^ln" },
+    },
+  },
+  {
+    id = "native-loclist-lprev",
+    title = "Jump to previous location list entry with :lprev",
+    description = "Move back from line 3 to the first location entry on line 1 using :lprev (or :lp).",
+    stage = "native",
+    topic = "neovim-native",
+    kind = "focused",
+    difficulty = 2,
+    skills = { "loclist", "ex_commands" },
+    hints = {
+      "Use :lprev (or :lp / :lN) to step backward in the location list.",
+    },
+    evaluation_mode = "skill",
+    initial_state = {
+      lines = { "first loc match", "middle line", "second loc match" },
+      cursor = { 3, 0 },
+      mode = "n",
+      loclist = {
+        { lnum = 1, col = 1, text = "first warning" },
+        { lnum = 3, col = 1, text = "second warning" },
+      },
+      loclist_idx = 2,
+    },
+    target_state = {
+      lines = { "first loc match", "middle line", "second loc match" },
+      cursor = { 1, 0 },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "ex_command", pattern = "^l[pN]" },
+    },
+  },
 }

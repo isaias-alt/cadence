@@ -18,6 +18,7 @@ local TOPIC_METADATA = {
   ["ex-commands"] = { stage = "native", optional = false, prerequisites = { "replacement" } },
   ["neovim-native"] = { stage = "native", optional = false, prerequisites = { "ex-commands" } },
   ["diagnostics"] = { stage = "native", optional = false, prerequisites = { "neovim-native" } },
+  ["buffers"] = { stage = "native", optional = false, prerequisites = { "neovim-native" } },
   ["windows"] = { stage = "native", optional = false, prerequisites = { "neovim-native" } },
   ["combined"] = { stage = "native", optional = false, prerequisites = { "operators", "text-objects" } },
   ["challenges"] = { stage = "native", optional = false, prerequisites = { "combined" } },

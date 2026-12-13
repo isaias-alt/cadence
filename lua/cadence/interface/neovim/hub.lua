@@ -211,6 +211,15 @@ function M.new(cadence)
     if ex.target_state.fold_open_at then
       add_line(lines, hls, "  Fold open at line " .. tostring(ex.target_state.fold_open_at), "DiagnosticInfo")
     end
+    if ex.target_state.window_count then
+      add_line(lines, hls, "  Windows: " .. tostring(ex.target_state.window_count), "DiagnosticInfo")
+    end
+    if ex.target_state.active_window_lines then
+      add_line(lines, hls, "  Active split: " .. ex.target_state.active_window_lines[1], "DiagnosticInfo")
+    end
+    if ex.target_state.active_buffer_lines then
+      add_line(lines, hls, "  Active buffer: " .. ex.target_state.active_buffer_lines[1], "DiagnosticInfo")
+    end
     add_line(lines, hls, "")
 
     add_line(lines, hls, "HISTORY", "Title")
@@ -777,6 +786,12 @@ function M.new(cadence)
     if live_outcome.fold_match == false then
       return "Fold state mismatch - use zc/zo or :CadenceRetry", "DiagnosticInfo"
     end
+    if live_outcome.window_match == false then
+      return "Window layout mismatch - check splits or :CadenceRetry", "DiagnosticInfo"
+    end
+    if live_outcome.buffer_match == false then
+      return "Active buffer mismatch - switch/edit target buffer or :CadenceRetry", "DiagnosticInfo"
+    end
     if live_outcome.correct then
       return "Target state matched - awaiting operation/check", "DiagnosticOk"
     end
@@ -821,6 +836,15 @@ function M.new(cadence)
     end
     if ex.target_state.fold_open_at then
       add_line(lines, hls, "  Fold open at line " .. tostring(ex.target_state.fold_open_at), "DiagnosticInfo")
+    end
+    if ex.target_state.window_count then
+      add_line(lines, hls, "  Windows: " .. tostring(ex.target_state.window_count), "DiagnosticInfo")
+    end
+    if ex.target_state.active_window_lines then
+      add_line(lines, hls, "  Active split: " .. ex.target_state.active_window_lines[1], "DiagnosticInfo")
+    end
+    if ex.target_state.active_buffer_lines then
+      add_line(lines, hls, "  Active buffer: " .. ex.target_state.active_buffer_lines[1], "DiagnosticInfo")
     end
 
     if info.adaptation and info.adaptation.banner_notes and #info.adaptation.banner_notes > 0 then

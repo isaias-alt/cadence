@@ -274,7 +274,7 @@ function M.new(opts)
     if not left_win or not vim.api.nvim_win_is_valid(left_win) then
       return
     end
-    if buf and vim.api.nvim_buf_is_valid(buf) then
+    if buf and vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_win_get_buf(left_win) ~= buf then
       vim.api.nvim_win_set_buf(left_win, buf)
     end
     configure_pane_options(left_win, {

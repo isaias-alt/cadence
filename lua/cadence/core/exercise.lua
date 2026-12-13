@@ -237,34 +237,47 @@ local function validate_scoped_options(options, allowed, label, errors)
   return normalized
 end
 
-local function validate_quickfix_items(items, line_count, errors)
+local function validate_location_items(items, line_count, label, errors)
   if items == nil then
     return nil
   end
   if type(items) ~= "table" or #items == 0 then
-    table.insert(errors, "initial_state.quickfix must be a non-empty list")
+    table.insert(errors, label .. " must be a non-empty list")
     return nil
   end
   local normalized = {}
   for i, item in ipairs(items) do
     if type(item) ~= "table" then
-      table.insert(errors, "initial_state.quickfix[" .. i .. "] must be a table")
+      table.insert(errors, label .. "[" .. i .. "] must be a table")
     else
       local lnum = item.lnum
       local col = item.col or 1
       local text = item.text or ""
       if type(lnum) ~= "number" or math.floor(lnum) ~= lnum or lnum < 1 or (line_count and lnum > line_count) then
-        table.insert(errors, "initial_state.quickfix[" .. i .. "].lnum is out of bounds")
+        table.insert(errors, label .. "[" .. i .. "].lnum is out of bounds")
       elseif type(col) ~= "number" or math.floor(col) ~= col or col < 1 then
-        table.insert(errors, "initial_state.quickfix[" .. i .. "].col must be >= 1")
+        table.insert(errors, label .. "[" .. i .. "].col must be >= 1")
       elseif type(text) ~= "string" then
-        table.insert(errors, "initial_state.quickfix[" .. i .. "].text must be a string")
+        table.insert(errors, label .. "[" .. i .. "].text must be a string")
       else
         table.insert(normalized, { lnum = lnum, col = col, text = text })
       end
     end
   end
   return normalized
+end
+
+local function validate_alternate_buffer(spec, errors)
+  if spec == nil then
+    return nil
+  end
+  if type(spec) ~= "table" or not is_string_array(spec.lines, false) then
+    table.insert(errors, "initial_state.alternate_buffer must be a table with non-empty lines")
+    return nil
+  end
+  return {
+    lines = copy_array(spec.lines),
+  }
 end
 
 local VALID_DIAG_SEVERITIES = {
@@ -473,6 +486,9 @@ function M.validate(definition)
   local initial_win_options = nil
   local initial_buf_options = nil
   local initial_quickfix = nil
+  local initial_loclist = nil
+  local initial_loclist_idx = nil
+  local initial_alternate_buffer = nil
   local initial_diagnostics = nil
   local initial_isolated_tab = false
   local initial_splits = nil
@@ -509,7 +525,19 @@ function M.validate(definition)
       "initial_state.buffer_options",
       errors
     )
-    initial_quickfix = validate_quickfix_items(initial.quickfix, initial_lines and #initial_lines or nil, errors)
+    initial_quickfix = validate_location_items(initial.quickfix, initial_lines and #initial_lines or nil, "initial_state.quickfix", errors)
+    initial_loclist = validate_location_items(initial.loclist, initial_lines and #initial_lines or nil, "initial_state.loclist", errors)
+    if initial.loclist_idx ~= nil then
+      local idx = initial.loclist_idx
+      if initial.loclist == nil then
+        table.insert(errors, "initial_state.loclist_idx requires initial_state.loclist")
+      elseif type(idx) ~= "number" or math.floor(idx) ~= idx or idx < 1 or (initial_loclist and idx > #initial_loclist) then
+        table.insert(errors, "initial_state.loclist_idx must be within loclist bounds")
+      else
+        initial_loclist_idx = idx
+      end
+    end
+    initial_alternate_buffer = validate_alternate_buffer(initial.alternate_buffer, errors)
     initial_diagnostics = validate_diagnostics(initial.diagnostics, initial_lines and #initial_lines or nil, errors)
     if initial.isolated_tab ~= nil then
       if type(initial.isolated_tab) ~= "boolean" then
@@ -529,6 +557,7 @@ function M.validate(definition)
   local target_fold_open_at = nil
   local target_window_count = nil
   local target_active_window_lines = nil
+  local target_active_buffer_lines = nil
   if type(target) ~= "table" then
     table.insert(errors, "target_state must be a table")
   else
@@ -581,6 +610,13 @@ function M.validate(definition)
         target_active_window_lines = copy_array(target.active_window_lines)
       end
     end
+    if target.active_buffer_lines ~= nil then
+      if not is_string_array(target.active_buffer_lines, false) then
+        table.insert(errors, "target_state.active_buffer_lines must be a non-empty string array")
+      else
+        target_active_buffer_lines = copy_array(target.active_buffer_lines)
+      end
+    end
   end
 
   local expected_operations = {}
@@ -625,6 +661,9 @@ function M.validate(definition)
       window_options = initial_win_options,
       buffer_options = initial_buf_options,
       quickfix = initial_quickfix,
+      loclist = initial_loclist,
+      loclist_idx = initial_loclist_idx,
+      alternate_buffer = initial_alternate_buffer,
       diagnostics = initial_diagnostics,
       isolated_tab = initial_isolated_tab,
       splits = initial_splits,
@@ -637,6 +676,7 @@ function M.validate(definition)
       fold_open_at = target_fold_open_at,
       window_count = target_window_count,
       active_window_lines = target_active_window_lines,
+      active_buffer_lines = target_active_buffer_lines,
     },
     expected_operations = expected_operations,
     relevant_keys = relevant_keys,

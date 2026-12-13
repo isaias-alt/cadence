@@ -425,4 +425,18 @@ describe("evaluation.evidence", function()
     assert.equal(focus_reset.confidence, "low")
     assert.equal(focus_reset.stats.external_mutations, 1)
   end)
+
+  it("attributes <C-^> and <C-6> alternate buffer motions canonically", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "<C-^>", typed = "<C-^>", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "<C-6>", typed = "<C-6>", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    assert.equal(#summary.operations, 2)
+    assert.equal(summary.operations[1].kind, "motion")
+    assert.equal(summary.operations[1].key, "<C-^>")
+    assert.equal(summary.operations[2].kind, "motion")
+    assert.equal(summary.operations[2].key, "<C-^>")
+  end)
 end)

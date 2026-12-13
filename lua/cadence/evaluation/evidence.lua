@@ -38,11 +38,15 @@ local SINGLE_MOTIONS = {
   ["<C-B>"] = true,
   ["<C-O>"] = true,
   ["<Tab>"] = true,
+  ["<C-^>"] = true,
 }
 
 local function canonical_key(key)
   if type(key) ~= "string" then
     return key
+  end
+  if key == "<C-6>" or key == "<c-6>" or key == "<c-^>" or key == "<C-^>" then
+    return "<C-^>"
   end
   local ctrl = key:match("^<[cC]%-(%a)>$")
   if ctrl then
