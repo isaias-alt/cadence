@@ -5,6 +5,7 @@ local env_inspector = require("cadence.integration.neovim.env_inspector")
 local session_mod = require("cadence.core.session")
 local registry_mod = require("cadence.core.registry")
 local progress_mod = require("cadence.core.progress")
+local curriculum_mod = require("cadence.core.curriculum")
 local configuration = require("cadence.core.configuration")
 local adaptation_mod = require("cadence.core.adaptation")
 local evaluator_mod = require("cadence.evaluation.evaluator")
@@ -23,6 +24,7 @@ local adapter = nil
 local session = nil
 local registry = nil
 local progress = nil
+local curriculum = nil
 local configured_semantic_mappings = {}
 
 local function ensure_initialized()
@@ -120,6 +122,7 @@ function M.setup(opts)
     store = json_store.new({ path = opts.storage_path })
   end
   progress = progress_mod.new(store)
+  curriculum = curriculum_mod.new(registry, progress)
   initialized = true
 
   if opts.register_commands ~= false then
@@ -245,6 +248,30 @@ function M.retry()
   return ok, info_or_err
 end
 
+function M.hint()
+  if not session then
+    return false, "no active exercise session"
+  end
+  local ok, hint_or_err = session:next_hint()
+  if ok and ui_enabled and adapter then
+    local active = session:current()
+    if active then
+      ui.render_banner(adapter.exercise_buf(), active)
+    end
+  end
+  return ok, hint_or_err
+end
+
+function M.curriculum()
+  ensure_initialized()
+  return curriculum:overview()
+end
+
+function M.recommended_next()
+  ensure_initialized()
+  return curriculum:recommended_next()
+end
+
 function M.dismiss_ui()
   ui.close_result()
 end
@@ -324,6 +351,7 @@ function M.reset()
   session = nil
   registry = nil
   progress = nil
+  curriculum = nil
   configured_semantic_mappings = {}
 end
 

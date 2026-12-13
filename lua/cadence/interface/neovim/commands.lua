@@ -93,6 +93,27 @@ function M.format_environment_report(report)
   return table.concat(lines, "\n")
 end
 
+function M.format_curriculum(overview)
+  local lines = { "Cadence curriculum:" }
+  for _, item in ipairs(overview or {}) do
+    local tag = item.optional and "optional" or item.stage
+    local prereq = item.prerequisites_met and "" or " (prereqs pending)"
+    table.insert(
+      lines,
+      string.format(
+        "  [%s] %s: %s (%d/%d)%s",
+        tag,
+        item.topic,
+        item.status,
+        item.completed_exercises,
+        item.total_exercises,
+        prereq
+      )
+    )
+  end
+  return table.concat(lines, "\n")
+end
+
 local function emit(cadence, message, level)
   if cadence.notifications_enabled() then
     vim.notify(message, level or vim.log.levels.INFO)
@@ -161,6 +182,32 @@ function M.register(cadence)
     nargs = 0,
     force = true,
     desc = "Retry the current or last Cadence exercise",
+  })
+
+  vim.api.nvim_create_user_command("CadenceHint", function()
+    local ok, hint_or_err = cadence.hint()
+    if not ok then
+      emit(cadence, "Cadence: " .. tostring(hint_or_err), vim.log.levels.INFO)
+      return
+    end
+    emit(
+      cadence,
+      string.format("Cadence hint %d/%d: %s", hint_or_err.index, hint_or_err.total, hint_or_err.text),
+      vim.log.levels.INFO
+    )
+  end, {
+    nargs = 0,
+    force = true,
+    desc = "Reveal the next hint for the active Cadence exercise",
+  })
+
+  vim.api.nvim_create_user_command("CadenceCurriculum", function()
+    local overview = cadence.curriculum()
+    emit(cadence, M.format_curriculum(overview), vim.log.levels.INFO)
+  end, {
+    nargs = 0,
+    force = true,
+    desc = "Show Cadence curriculum overview",
   })
 
   vim.api.nvim_create_user_command("CadenceDismiss", function()

@@ -72,11 +72,45 @@ function M.new(adapter, evaluator_mod, opts)
       conflicts = conflicts,
       adaptation = adaptation,
       initial_state = initial_snapshot,
+      revealed_hints = {},
     }
     last_exercise = normalized
     state = "active"
 
     return true, active
+  end
+
+  function session:revealed_hints()
+    if not active then
+      return {}
+    end
+    local copy = {}
+    for i, hint in ipairs(active.revealed_hints) do
+      copy[i] = hint
+    end
+    return copy
+  end
+
+  function session:next_hint()
+    if state ~= "active" or not active then
+      return false, "no active exercise session"
+    end
+    local hints = active.exercise.hints or {}
+    if #hints == 0 then
+      return false, "no hints available for this exercise"
+    end
+    local next_index = #active.revealed_hints + 1
+    if next_index > #hints then
+      return false, "all hints already shown"
+    end
+    local text = hints[next_index]
+    table.insert(active.revealed_hints, text)
+    return true, {
+      index = next_index,
+      total = #hints,
+      text = text,
+      revealed = self:revealed_hints(),
+    }
   end
 
   function session:check()

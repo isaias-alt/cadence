@@ -91,8 +91,19 @@ function M.render_banner(buf, info)
     })
   end
 
+  local total_hints = #(ex.hints or {})
+  for i, hint in ipairs(info.revealed_hints or {}) do
+    table.insert(virt_lines, {
+      { string.format("Hint %d/%d: %s", i, total_hints, hint), "DiagnosticHint" },
+    })
+  end
+
+  local commands_line = total_hints > 0
+      and "Submit: :CadenceCheck  |  Hint: :CadenceHint  |  Retry: :CadenceRetry  |  Cancel: :CadenceCancel"
+    or "Submit: :CadenceCheck  |  Retry: :CadenceRetry  |  Cancel: :CadenceCancel"
+
   table.insert(virt_lines, {
-    { "Submit: :CadenceCheck  |  Retry: :CadenceRetry  |  Cancel: :CadenceCancel", "NonText" },
+    { commands_line, "NonText" },
   })
   table.insert(virt_lines, {
     { string.rep("-", 64), "NonText" },

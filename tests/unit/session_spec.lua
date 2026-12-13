@@ -151,4 +151,35 @@ describe("core.session", function()
     assert.equal(info_after.exercise.id, "nav-word")
     assert.equal(s:status(), "active")
   end)
+
+  it("reveals hints progressively during an active session", function()
+    local adapter = create_fake_adapter()
+    local s = session_mod.new(adapter, evaluator)
+
+    local ok_idle = s:next_hint()
+    assert.falsy(ok_idle)
+
+    local ex_with_hints = {
+      id = "hinted-ex",
+      title = "Hinted",
+      hints = { "First hint", "Second hint" },
+      initial_state = { lines = { "alpha beta" }, cursor = { 1, 0 } },
+      target_state = { lines = { "beta" } },
+    }
+
+    assert.truthy(s:start(ex_with_hints))
+    local ok1, h1 = s:next_hint()
+    assert.truthy(ok1)
+    assert.equal(h1.index, 1)
+    assert.equal(h1.total, 2)
+    assert.equal(h1.text, "First hint")
+
+    local ok2, h2 = s:next_hint()
+    assert.truthy(ok2)
+    assert.equal(h2.index, 2)
+    assert.equal(h2.text, "Second hint")
+
+    local ok3 = s:next_hint()
+    assert.falsy(ok3)
+  end)
 end)
