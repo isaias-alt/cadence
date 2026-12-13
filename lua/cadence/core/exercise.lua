@@ -22,6 +22,7 @@ local VALID_OPERATION_KINDS = {
   macro_record = true,
   macro_exec = true,
   fold_op = true,
+  diagnostic_jump = true,
 }
 
 local ALLOWED_WINDOW_OPTIONS = {
@@ -178,6 +179,10 @@ local function validate_expected_operation(spec, label, errors)
     if spec.key ~= nil and not is_non_empty_string(spec.key) then
       table.insert(errors, label .. " fold_op key must be a non-empty string")
     end
+  elseif spec.kind == "diagnostic_jump" then
+    if spec.direction ~= nil and spec.direction ~= "next" and spec.direction ~= "prev" then
+      table.insert(errors, label .. " diagnostic_jump direction must be 'next' or 'prev'")
+    end
   end
 end
 
@@ -249,6 +254,46 @@ local function validate_quickfix_items(items, line_count, errors)
         table.insert(errors, "initial_state.quickfix[" .. i .. "].text must be a string")
       else
         table.insert(normalized, { lnum = lnum, col = col, text = text })
+      end
+    end
+  end
+  return normalized
+end
+
+local VALID_DIAG_SEVERITIES = {
+  error = true,
+  warn = true,
+  info = true,
+  hint = true,
+}
+
+local function validate_diagnostics(items, line_count, errors)
+  if items == nil then
+    return nil
+  end
+  if type(items) ~= "table" or #items == 0 then
+    table.insert(errors, "initial_state.diagnostics must be a non-empty list")
+    return nil
+  end
+  local normalized = {}
+  for i, item in ipairs(items) do
+    if type(item) ~= "table" then
+      table.insert(errors, "initial_state.diagnostics[" .. i .. "] must be a table")
+    else
+      local lnum = item.lnum
+      local col = item.col or 0
+      local severity = item.severity or "error"
+      local message = item.message or "diagnostic"
+      if type(lnum) ~= "number" or math.floor(lnum) ~= lnum or lnum < 1 or (line_count and lnum > line_count) then
+        table.insert(errors, "initial_state.diagnostics[" .. i .. "].lnum is out of bounds")
+      elseif type(col) ~= "number" or math.floor(col) ~= col or col < 0 then
+        table.insert(errors, "initial_state.diagnostics[" .. i .. "].col must be >= 0")
+      elseif not VALID_DIAG_SEVERITIES[severity] then
+        table.insert(errors, "initial_state.diagnostics[" .. i .. "].severity is invalid")
+      elseif type(message) ~= "string" then
+        table.insert(errors, "initial_state.diagnostics[" .. i .. "].message must be a string")
+      else
+        table.insert(normalized, { lnum = lnum, col = col, severity = severity, message = message })
       end
     end
   end
@@ -392,6 +437,7 @@ function M.validate(definition)
   local initial_win_options = nil
   local initial_buf_options = nil
   local initial_quickfix = nil
+  local initial_diagnostics = nil
   if type(initial) ~= "table" then
     table.insert(errors, "initial_state must be a table")
   else
@@ -426,6 +472,7 @@ function M.validate(definition)
       errors
     )
     initial_quickfix = validate_quickfix_items(initial.quickfix, initial_lines and #initial_lines or nil, errors)
+    initial_diagnostics = validate_diagnostics(initial.diagnostics, initial_lines and #initial_lines or nil, errors)
   end
 
   local target = definition.target_state
@@ -515,6 +562,7 @@ function M.validate(definition)
       window_options = initial_win_options,
       buffer_options = initial_buf_options,
       quickfix = initial_quickfix,
+      diagnostics = initial_diagnostics,
     },
     target_state = {
       lines = target_lines,

@@ -6,6 +6,15 @@ local env_inspector = require("cadence.integration.neovim.env_inspector")
 
 local M = {}
 
+local diag_ns = vim.api.nvim_create_namespace("cadence_exercise_diagnostics")
+
+local DIAG_SEVERITY = {
+  error = vim.diagnostic.severity.ERROR,
+  warn = vim.diagnostic.severity.WARN,
+  info = vim.diagnostic.severity.INFO,
+  hint = vim.diagnostic.severity.HINT,
+}
+
 local SAVED_WIN_OPTIONS = {
   "foldenable",
   "foldmethod",
@@ -135,6 +144,20 @@ function M.new(opts)
       vim.fn.setqflist({}, "r", { title = "Cadence", items = qf_items })
     end
 
+    if exercise.initial_state.diagnostics and #exercise.initial_state.diagnostics > 0 then
+      local diag_items = {}
+      for _, item in ipairs(exercise.initial_state.diagnostics) do
+        table.insert(diag_items, {
+          lnum = item.lnum - 1,
+          col = item.col or 0,
+          severity = DIAG_SEVERITY[item.severity or "error"] or vim.diagnostic.severity.ERROR,
+          message = item.message,
+          source = "cadence",
+        })
+      end
+      vim.diagnostic.set(diag_ns, buf, diag_items)
+    end
+
     if vim.api.nvim_get_mode().mode ~= "n" then
       vim.cmd("stopinsert")
     end
@@ -197,6 +220,7 @@ function M.new(opts)
     end
 
     if buf and vim.api.nvim_buf_is_valid(buf) then
+      pcall(vim.diagnostic.reset, diag_ns, buf)
       pcall(vim.api.nvim_buf_delete, buf, { force = true })
     end
   end

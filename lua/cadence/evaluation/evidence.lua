@@ -104,6 +104,11 @@ local FOLD_SUFFIX_KEYS = {
   d = true,
 }
 
+local BUILTIN_DIAGNOSTIC_KEYS = {
+  ["]d"] = "next",
+  ["[d"] = "prev",
+}
+
 local function is_operator_pending_mode(mode)
   return type(mode) == "string" and mode:sub(1, 2) == "no"
 end
@@ -241,6 +246,7 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
   local last_normal_insert_key = nil
   local active_macro_rec = ""
   local active_macro_exec = ""
+  local suppress_builtin_jump_keys = false
   local expecting_register = false
   local selected_register = nil
   local blackhole_pending = false
@@ -455,17 +461,29 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
       if is_opaque_key(ev.key) then
         local lookup_key = (ev.mode or "") .. ":" .. (ev.typed or "")
         local declared = declared_index[lookup_key]
+        local builtin_diag = ev.mode == "n" and BUILTIN_DIAGNOSTIC_KEYS[ev.typed or ""] or nil
         pending_motion_prefix = nil
         pending_count = ""
         if declared then
           stats.declared_callbacks = stats.declared_callbacks + 1
           input_credit = true
           opaque_active = false
+          suppress_builtin_jump_keys = false
           table.insert(operations, clone_declared_operation(declared, ev.typed))
+        elseif builtin_diag then
+          input_credit = true
+          opaque_active = false
+          suppress_builtin_jump_keys = true
+          table.insert(operations, {
+            kind = "diagnostic_jump",
+            direction = builtin_diag,
+            certainty = "direct",
+          })
         else
           stats.opaque_callbacks = stats.opaque_callbacks + 1
           opaque_active = true
           input_credit = false
+          suppress_builtin_jump_keys = false
           degrade_confidence("low", "opaque_lua_callback")
           table.insert(operations, {
             kind = "opaque_callback",
@@ -474,10 +492,13 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
           })
         end
       else
-        input_credit = true
-        opaque_active = false
-
         local has_typed = not ev.typed_empty and ev.typed ~= nil and ev.typed ~= ""
+        if suppress_builtin_jump_keys and not has_typed then
+          input_credit = true
+        else
+          suppress_builtin_jump_keys = false
+          input_credit = true
+          opaque_active = false
         if has_typed then
           dot_active = ev.mode == "n" and ev.typed == "." and ev.key == "."
           pending_dot_emit = dot_active
@@ -657,6 +678,7 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
             pending_count = ""
             pending_motion_prefix = nil
           end
+        end
         end
       end
     end

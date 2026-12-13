@@ -17,6 +17,7 @@ local TOPIC_METADATA = {
   ["marks-and-jumps"] = { stage = "native", optional = false, prerequisites = { "document-navigation" } },
   ["ex-commands"] = { stage = "native", optional = false, prerequisites = { "replacement" } },
   ["neovim-native"] = { stage = "native", optional = false, prerequisites = { "ex-commands" } },
+  ["diagnostics"] = { stage = "native", optional = false, prerequisites = { "neovim-native" } },
   ["combined"] = { stage = "native", optional = false, prerequisites = { "operators", "text-objects" } },
   ["macros"] = { stage = "automation", optional = true, prerequisites = { "registers", "repeat-and-undo" } },
 }

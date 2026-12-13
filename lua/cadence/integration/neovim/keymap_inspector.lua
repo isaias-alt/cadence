@@ -25,9 +25,16 @@ local function classify_mapping(entry, scope, mode, lhs, normalized)
   }
 end
 
-local function find_in_maps(maps, target_lhs)
+local function is_builtin_diagnostic_map(entry, mode, target_lhs)
+  if mode ~= "n" or (target_lhs ~= "]d" and target_lhs ~= "[d") then
+    return false
+  end
+  return type(entry.desc) == "string" and entry.desc:find("^Jump to the .* diagnostic") ~= nil
+end
+
+local function find_in_maps(maps, target_lhs, mode)
   for _, entry in ipairs(maps) do
-    if normalize_lhs(entry.lhs) == target_lhs then
+    if normalize_lhs(entry.lhs) == target_lhs and not is_builtin_diagnostic_map(entry, mode, target_lhs) then
       return entry
     end
   end
@@ -54,7 +61,7 @@ function M.inspect(buf, relevant_keys)
       if not buf_cache[mode] then
         buf_cache[mode] = vim.api.nvim_buf_get_keymap(buf, mode)
       end
-      matched = find_in_maps(buf_cache[mode], target)
+      matched = find_in_maps(buf_cache[mode], target, mode)
       if matched then
         scope = "buffer"
       end
@@ -64,7 +71,7 @@ function M.inspect(buf, relevant_keys)
       if not global_cache[mode] then
         global_cache[mode] = vim.api.nvim_get_keymap(mode)
       end
-      matched = find_in_maps(global_cache[mode], target)
+      matched = find_in_maps(global_cache[mode], target, mode)
       if matched then
         scope = "global"
       end

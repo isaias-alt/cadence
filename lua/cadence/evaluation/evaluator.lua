@@ -154,6 +154,12 @@ local function operation_matches(observed, expected)
     end
     return true
   end
+  if expected.kind == "diagnostic_jump" then
+    if expected.direction ~= nil and observed.direction ~= expected.direction then
+      return false
+    end
+    return true
+  end
   return false
 end
 
