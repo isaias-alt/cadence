@@ -24,6 +24,8 @@ nvim --clean --cmd "set rtp+=."
 
 3. Navigate exercises with `j`/`k`, inspect live previews on the right pane, and press `<CR>` to start. When you reach the target state in Normal mode, hybrid auto-check evaluates automatically after a short debounce (~200ms), or submit anytime with `:CadenceCheck`.
 
+Built-in curriculum includes **55 interactive exercises across 21 topics**: basic/word/line/document/character navigation, operators, text objects, insert entries, visual editing, search, replacement, registers, repeat/undo, marks/jumps, Ex commands, Neovim native folds/quickfix/diagnostics/splits (window exercises run inside an isolated scratch tab), multi-concept challenges, and optional macros.
+
 ## Workspace shortcuts
 
 Local one-key actions apply only inside Cadence's read-only Menu and Result panes (never inside your files or globally):

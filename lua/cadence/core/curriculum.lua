@@ -20,6 +20,7 @@ local TOPIC_METADATA = {
   ["diagnostics"] = { stage = "native", optional = false, prerequisites = { "neovim-native" } },
   ["windows"] = { stage = "native", optional = false, prerequisites = { "neovim-native" } },
   ["combined"] = { stage = "native", optional = false, prerequisites = { "operators", "text-objects" } },
+  ["challenges"] = { stage = "native", optional = false, prerequisites = { "combined" } },
   ["macros"] = { stage = "automation", optional = true, prerequisites = { "registers", "repeat-and-undo" } },
 }
 

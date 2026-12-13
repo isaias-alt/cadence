@@ -20,6 +20,7 @@ local CORE_MODULES = {
   "exercises/core/diagnostics.lua",
   "exercises/core/windows.lua",
   "exercises/core/combined.lua",
+  "exercises/core/challenges.lua",
   "exercises/core/macros.lua",
 }
 
