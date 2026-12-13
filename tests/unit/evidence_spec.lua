@@ -320,4 +320,36 @@ describe("evaluation.evidence", function()
     assert.equal(summary.operations[2].kind, "window_op")
     assert.equal(summary.operations[2].key, "l")
   end)
+
+  it("resolves two-key find targets before register, mark, fold, replace, or paste prefixes", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "f", typed = "f", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = '"', typed = '"', typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "t", typed = "t", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "m", typed = "m", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "f", typed = "f", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "z", typed = "z", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "F", typed = "F", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "r", typed = "r", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "T", typed = "T", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "p", typed = "p", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "f", typed = "f", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "'", typed = "'", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    assert.equal(#summary.operations, 6)
+    assert.equal(summary.operations[1].kind, "motion")
+    assert.equal(summary.operations[1].key, 'f"')
+    assert.equal(summary.operations[2].kind, "motion")
+    assert.equal(summary.operations[2].key, "tm")
+    assert.equal(summary.operations[3].kind, "motion")
+    assert.equal(summary.operations[3].key, "fz")
+    assert.equal(summary.operations[4].kind, "motion")
+    assert.equal(summary.operations[4].key, "Fr")
+    assert.equal(summary.operations[5].kind, "motion")
+    assert.equal(summary.operations[5].key, "Tp")
+    assert.equal(summary.operations[6].kind, "motion")
+    assert.equal(summary.operations[6].key, "f'")
+  end)
 end)

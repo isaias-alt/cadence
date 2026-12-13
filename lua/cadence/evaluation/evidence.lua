@@ -606,10 +606,6 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
                 via_mapping = active_mapping_typed,
               })
             end
-          elseif canonical_key(ev.key) == "<C-W>" then
-            pending_win_prefix = true
-            pending_motion_prefix = nil
-            pending_count = ""
           elseif pending_fold_prefix then
             pending_fold_prefix = false
             pending_count = ""
@@ -621,38 +617,6 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
                 via_mapping = active_mapping_typed,
               })
             end
-          elseif ev.key == "z" then
-            pending_fold_prefix = true
-            pending_motion_prefix = nil
-            pending_count = ""
-          elseif ev.key == '"' then
-            expecting_register = true
-            pending_motion_prefix = nil
-            pending_count = ""
-          elseif ev.key == "m" then
-            pending_mark_set = true
-            pending_motion_prefix = nil
-            pending_count = ""
-          elseif ev.key == "'" or ev.key == "`" then
-            pending_mark_jump_style = ev.key
-            pending_motion_prefix = nil
-            pending_count = ""
-          elseif ev.key == "r" then
-            pending_replace_char = true
-            pending_motion_prefix = nil
-            selected_register = nil
-          elseif ev.key == "p" or ev.key == "P" then
-            local reg = selected_register or ""
-            selected_register = nil
-            blackhole_pending = false
-            pending_count = ""
-            table.insert(operations, {
-              kind = "register_op",
-              operator = ev.key,
-              register = reg,
-              certainty = dot_active and "inferred" or "direct",
-              via_mapping = active_mapping_typed,
-            })
           elseif pending_motion_prefix then
             local prefix = pending_motion_prefix
             pending_motion_prefix = nil
@@ -671,6 +635,36 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
                 })
               end
             end
+          elseif canonical_key(ev.key) == "<C-W>" then
+            pending_win_prefix = true
+            pending_count = ""
+          elseif ev.key == "z" then
+            pending_fold_prefix = true
+            pending_count = ""
+          elseif ev.key == '"' then
+            expecting_register = true
+            pending_count = ""
+          elseif ev.key == "m" then
+            pending_mark_set = true
+            pending_count = ""
+          elseif ev.key == "'" or ev.key == "`" then
+            pending_mark_jump_style = ev.key
+            pending_count = ""
+          elseif ev.key == "r" then
+            pending_replace_char = true
+            selected_register = nil
+          elseif ev.key == "p" or ev.key == "P" then
+            local reg = selected_register or ""
+            selected_register = nil
+            blackhole_pending = false
+            pending_count = ""
+            table.insert(operations, {
+              kind = "register_op",
+              operator = ev.key,
+              register = reg,
+              certainty = dot_active and "inferred" or "direct",
+              via_mapping = active_mapping_typed,
+            })
           elseif INSERT_ENTRY_KEYS[ev.key] then
             last_normal_insert_key = ev.key
             pending_count = ""
