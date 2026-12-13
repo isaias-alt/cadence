@@ -77,4 +77,94 @@ return {
       { mode = "n", lhs = "d" },
     },
   },
+  {
+    id = "change-inner-braces",
+    title = "Change inside braces with ci{",
+    description = "Replace 'old' inside the braces with 'new' using ci{.",
+    stage = "native",
+    topic = "text-objects",
+    kind = "focused",
+    difficulty = 2,
+    skills = { "operators", "text_objects" },
+    hints = {
+      "Use c with the inner-braces text object i{.",
+      "Press ci{new<Esc>.",
+    },
+    evaluation_mode = "skill",
+    initial_state = {
+      lines = { "local cfg = {old}" },
+      cursor = { 1, 13 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "local cfg = {new}" },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "operator_text_object", operator = "c", text_object = "i{" },
+    },
+    relevant_keys = {
+      { mode = "n", lhs = "c" },
+    },
+  },
+  {
+    id = "delete-inner-tag",
+    title = "Delete inside HTML tag with dit",
+    description = "Clear the text inside <span>...</span> using dit.",
+    stage = "native",
+    topic = "text-objects",
+    kind = "focused",
+    difficulty = 2,
+    skills = { "operators", "text_objects" },
+    hints = {
+      "Use the inner-tag text object it with operator d.",
+      "Press dit.",
+    },
+    evaluation_mode = "skill",
+    initial_state = {
+      lines = { "<span>remove</span>" },
+      cursor = { 1, 7 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "<span></span>" },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "operator_text_object", operator = "d", text_object = "it" },
+    },
+    relevant_keys = {
+      { mode = "n", lhs = "d" },
+    },
+  },
+  {
+    id = "delete-inner-paragraph",
+    title = "Delete inner paragraph with dip",
+    description = "Delete the middle paragraph using dip.",
+    stage = "native",
+    topic = "text-objects",
+    kind = "focused",
+    difficulty = 2,
+    skills = { "operators", "text_objects" },
+    hints = {
+      "Use the inner-paragraph text object ip with operator d.",
+      "Press dip.",
+    },
+    evaluation_mode = "skill",
+    initial_state = {
+      lines = { "keep top", "", "drop one", "drop two", "", "keep bottom" },
+      cursor = { 3, 0 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "keep top", "", "", "keep bottom" },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "operator_text_object", operator = "d", text_object = "ip" },
+    },
+    relevant_keys = {
+      { mode = "n", lhs = "d" },
+    },
+  },
 }

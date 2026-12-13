@@ -71,7 +71,7 @@ function M.new(adapter, evaluator_mod, opts)
     if raw_events ~= nil and #raw_events == 0 then
       return false
     end
-    if active.initial_matches_target and raw_events ~= nil then
+    if (active.initial_matches_target or active.exercise.evaluation_mode == "workflow") and raw_events ~= nil then
       local summary = evidence_mod.analyze(raw_events, active.conflicts, semantic_mappings)
       local preview = evaluator_mod.evaluate(active.exercise, active.initial_state, snapshot, summary)
       return preview.operation.status == "matched"

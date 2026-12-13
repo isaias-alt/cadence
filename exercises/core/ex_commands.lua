@@ -79,4 +79,85 @@ return {
       { kind = "ex_command", pattern = "^1,2j" },
     },
   },
+  {
+    id = "ex-normal-append",
+    title = "Run Normal command over range with :normal",
+    description = "Append ';' to all three lines using :1,3norm! A; (or :%norm! A;).",
+    stage = "native",
+    topic = "ex-commands",
+    kind = "applied",
+    difficulty = 3,
+    skills = { "ex_commands" },
+    hints = {
+      "Use :normal over the line range 1,3 or %.",
+      "Run :1,3norm! A;.",
+    },
+    evaluation_mode = "skill",
+    initial_state = {
+      lines = { "local a = 1", "local b = 2", "local c = 3" },
+      cursor = { 1, 0 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "local a = 1;", "local b = 2;", "local c = 3;" },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "ex_command", pattern = "norm" },
+    },
+  },
+  {
+    id = "ex-move-line",
+    title = "Move a line with :move",
+    description = "Move line 1 below line 3 using :1m3 (or :1move 3).",
+    stage = "native",
+    topic = "ex-commands",
+    kind = "focused",
+    difficulty = 2,
+    skills = { "ex_commands" },
+    hints = {
+      "Use :move (short form :m) with a source line and destination line.",
+      "Run :1m3.",
+    },
+    evaluation_mode = "skill",
+    initial_state = {
+      lines = { "third", "first", "second" },
+      cursor = { 1, 0 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "first", "second", "third" },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "ex_command", pattern = "^1m" },
+    },
+  },
+  {
+    id = "ex-copy-line",
+    title = "Duplicate a line below with :t / :copy",
+    description = "Copy line 1 below line 2 using :1t2 (or :1copy 2).",
+    stage = "native",
+    topic = "ex-commands",
+    kind = "focused",
+    difficulty = 2,
+    skills = { "ex_commands" },
+    hints = {
+      "Use :t (alias for :copy) with source line 1 and destination 2.",
+      "Run :1t2.",
+    },
+    evaluation_mode = "skill",
+    initial_state = {
+      lines = { "header", "body" },
+      cursor = { 1, 0 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "header", "body", "header" },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "ex_command", pattern = "^1[tc]" },
+    },
+  },
 }

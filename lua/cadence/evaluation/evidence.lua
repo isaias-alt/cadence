@@ -75,12 +75,23 @@ local G_MOTIONS = {
   k = true,
   ["*"] = true,
   ["#"] = true,
+  [";"] = true,
+  [","] = true,
 }
 
 local VISUAL_MODES = {
   v = true,
   V = true,
   ["\22"] = true,
+}
+
+local VISUAL_NON_YANK_OPS = {
+  [">"] = true,
+  ["<"] = true,
+  ["="] = true,
+  U = true,
+  u = true,
+  ["~"] = true,
 }
 
 local INSERT_ENTRY_KEYS = {
@@ -235,6 +246,7 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
 
   local pending_op = nil
   local pending_visual = nil
+  local visual_block_insert = false
   local pending_motion_prefix = nil
   local pending_count = ""
   local pending_replace_char = false
@@ -319,12 +331,19 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
     if ev.kind == "focus_change" then
       if ev.in_exercise_buf == false then
         stats.left_exercise_buf = true
+        pending_visual = nil
+        visual_block_insert = false
       end
     elseif ev.kind == "undo_change" then
       if ev.to_seq < ev.from_seq then
         stats.undo_count = stats.undo_count + 1
         table.insert(operations, {
           kind = "undo",
+          certainty = "direct",
+        })
+      elseif ev.to_seq > ev.from_seq and ev.from_seq_last ~= nil and ev.to_seq_last == ev.from_seq_last then
+        table.insert(operations, {
+          kind = "redo",
           certainty = "direct",
         })
       end
@@ -348,7 +367,7 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
         end
       end
     elseif ev.kind == "mode_changed" then
-      if ev.in_exercise_buf ~= false then
+      if ev.in_exercise_buf ~= false and not ev.in_ex_normal then
         if is_operator_pending_mode(ev.to) then
           pending_motion_prefix = nil
           pending_replace_char = false
@@ -377,9 +396,36 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
           pending_motion_prefix = nil
           pending_replace_char = false
           pending_count = ""
-          pending_visual = { mode = ev.to, keys = {} }
+          pending_visual = { mode = ev.to, keys = {}, saw_bytes = false, emitted = false }
         elseif VISUAL_MODES[ev.from] and not VISUAL_MODES[ev.to] then
+          if ev.from == "\22" and ev.to == "i" then
+            visual_block_insert = true
+          end
+          if pending_visual and not pending_visual.emitted then
+            local last_key = pending_visual.keys[#pending_visual.keys]
+            if ev.from == "\22" and ev.to == "i" and (last_key == "I" or last_key == "A") then
+              table.insert(operations, {
+                kind = "visual_operator",
+                operator = last_key,
+                visual_mode = "\22",
+                register = "",
+                certainty = "direct",
+              })
+            elseif pending_visual.saw_bytes and VISUAL_NON_YANK_OPS[last_key] then
+              table.insert(operations, {
+                kind = "visual_operator",
+                operator = last_key,
+                visual_mode = pending_visual.mode,
+                register = "",
+                certainty = "direct",
+              })
+            end
+          end
           pending_visual = nil
+        end
+
+        if visual_block_insert and ev.to:sub(1, 1) ~= "i" and ev.to ~= "c" then
+          visual_block_insert = false
         end
 
         if ev.from == "n" and ev.to == "i" then
@@ -404,6 +450,7 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
           for i = 1, #pending_visual.keys - 1 do
             visual_keys[i] = pending_visual.keys[i]
           end
+          pending_visual.emitted = true
           table.insert(operations, {
             kind = "visual_operator",
             operator = ev.operator,
@@ -418,6 +465,9 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
       stats.buffer_mutations = stats.buffer_mutations + 1
       if pending_op then
         pending_op.saw_bytes = true
+      end
+      if pending_visual then
+        pending_visual.saw_bytes = true
       end
       if pending_replace_candidate then
         local candidate = pending_replace_candidate
@@ -444,7 +494,7 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
       end
       if opaque_active then
         degrade_confidence("low", "opaque_lua_callback")
-      elseif input_credit or ev.in_ex_cmd or (last_attributed_tick ~= nil and ev.tick == last_attributed_tick) then
+      elseif input_credit or ev.in_ex_cmd or pending_visual ~= nil or visual_block_insert or (last_attributed_tick ~= nil and ev.tick == last_attributed_tick) then
         last_attributed_tick = ev.tick
         input_credit = false
       else
@@ -457,6 +507,9 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
         })
       end
     elseif ev.kind == "on_key" and ev.in_exercise_buf ~= false then
+      if ev.in_ex_normal and ev.typed_empty then
+        input_credit = true
+      else
       stats.key_events = stats.key_events + 1
 
       if is_opaque_key(ev.key) then
@@ -690,6 +743,7 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
           end
         end
         end
+      end
       end
     end
   end

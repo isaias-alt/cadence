@@ -58,4 +58,72 @@ return {
       { mode = "n", lhs = "<C-o>" },
     },
   },
+  {
+    id = "jump-forward-ctrl-i",
+    title = "Jump forward in jump list with Ctrl-i",
+    description = "Jump to the bottom with G, return with <C-o>, then jump forward again with <C-i>.",
+    stage = "native",
+    topic = "marks-and-jumps",
+    kind = "focused",
+    difficulty = 2,
+    skills = { "marks_and_jumps" },
+    hints = {
+      "Press G then <C-o> to record and step back in the jump list.",
+      "Press <C-i> (or <Tab>) to jump forward to line 3.",
+    },
+    evaluation_mode = "workflow",
+    initial_state = {
+      lines = { "line 1", "line 2", "line 3" },
+      cursor = { 1, 0 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "line 1", "line 2", "line 3" },
+      cursor = { 3, 0 },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "motion", key = "G" },
+      { kind = "motion", key = "<C-o>" },
+      { kind = "motion", key = "<C-i>" },
+    },
+    relevant_keys = {
+      { mode = "n", lhs = "G" },
+      { mode = "n", lhs = "<C-o>" },
+    },
+  },
+  {
+    id = "change-list-jump-back",
+    title = "Return to last edit with g;",
+    description = "Delete 'drop ' with dw, jump to the bottom with G, then return to the edit with g;.",
+    stage = "native",
+    topic = "marks-and-jumps",
+    kind = "applied",
+    difficulty = 3,
+    skills = { "marks_and_jumps", "operators" },
+    hints = {
+      "Run dw on line 1, then press G to move to line 3.",
+      "Press g; to jump back to the last change position.",
+    },
+    evaluation_mode = "workflow",
+    initial_state = {
+      lines = { "drop keep", "middle line", "bottom line" },
+      cursor = { 1, 0 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "keep", "middle line", "bottom line" },
+      cursor = { 1, 0 },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "operator_motion", operator = "d", motion = "w" },
+      { kind = "motion", key = "G" },
+      { kind = "motion", key = "g;" },
+    },
+    relevant_keys = {
+      { mode = "n", lhs = "d" },
+      { mode = "n", lhs = "G" },
+    },
+  },
 }

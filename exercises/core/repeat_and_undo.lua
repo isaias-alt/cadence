@@ -55,4 +55,38 @@ return {
       { mode = "n", lhs = "." },
     },
   },
+  {
+    id = "undo-and-redo-workflow",
+    title = "Undo and redo with u and Ctrl-r",
+    description = "Delete the second line with dd, undo with u, then redo the deletion with <C-r>.",
+    stage = "native",
+    topic = "repeat-and-undo",
+    kind = "focused",
+    difficulty = 2,
+    skills = { "repeat_and_undo", "operators" },
+    hints = {
+      "Press dd to delete line 2, then u to undo it.",
+      "Press <C-r> to redo the deletion.",
+    },
+    evaluation_mode = "workflow",
+    initial_state = {
+      lines = { "keep line", "delete me" },
+      cursor = { 2, 0 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "keep line" },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "operator_motion", operator = "d", motion = "d" },
+      { kind = "undo" },
+      { kind = "redo" },
+    },
+    relevant_keys = {
+      { mode = "n", lhs = "d" },
+      { mode = "n", lhs = "u" },
+      { mode = "n", lhs = "<C-r>" },
+    },
+  },
 }

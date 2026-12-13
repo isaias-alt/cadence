@@ -42,7 +42,7 @@ describe("interface.neovim.picker and :CadencePick", function()
     feed(":CadencePick operators<CR>")
     vim.ui.select = original_select
 
-    assert.equal(captured_count, 3)
+    assert.equal(captured_count, #cadence.list_exercises({ topic = "operators" }))
     assert.truthy(captured_labels[1]:find("[done]", 1, true) ~= nil)
     assert.truthy(captured_labels[1]:find("delete-word-dw", 1, true) ~= nil)
     assert.truthy(captured_labels[2]:find("[new]", 1, true) ~= nil)

@@ -39,6 +39,13 @@ local function canonical_key(key)
   return key
 end
 
+local function canonical_visual_mode(mode)
+  if mode == "<C-v>" or mode == "<C-V>" then
+    return "\22"
+  end
+  return mode
+end
+
 local function operation_matches(observed, expected)
   if expected.kind == "dot_repeat" then
     if observed.kind ~= "dot_repeat" and observed.via_dot ~= true then
@@ -95,7 +102,7 @@ local function operation_matches(observed, expected)
     if observed.operator ~= expected.operator then
       return false
     end
-    if expected.visual_mode ~= nil and observed.visual_mode ~= expected.visual_mode then
+    if expected.visual_mode ~= nil and canonical_visual_mode(observed.visual_mode) ~= canonical_visual_mode(expected.visual_mode) then
       return false
     end
     if expected.text_object ~= nil then
@@ -164,6 +171,9 @@ local function operation_matches(observed, expected)
     if expected.key ~= nil and canonical_key(observed.key) ~= canonical_key(expected.key) then
       return false
     end
+    return true
+  end
+  if expected.kind == "undo" or expected.kind == "redo" then
     return true
   end
   return false

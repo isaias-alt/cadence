@@ -6,19 +6,20 @@ local function is_operator_pending(mode)
   return type(mode) == "string" and mode:sub(1, 2) == "no"
 end
 
-local function read_undo_seq(buf)
+local function read_undo_state(buf)
   if vim.api.nvim_get_current_buf() == buf then
     local ok, tree = pcall(vim.fn.undotree)
     if ok and tree then
-      return tree.seq_cur
+      return { seq_cur = tree.seq_cur, seq_last = tree.seq_last }
     end
     return nil
   end
-  local ok, seq = pcall(vim.api.nvim_buf_call, buf, function()
-    return vim.fn.undotree().seq_cur
+  local ok, state = pcall(vim.api.nvim_buf_call, buf, function()
+    local tree = vim.fn.undotree()
+    return { seq_cur = tree.seq_cur, seq_last = tree.seq_last }
   end)
   if ok then
-    return seq
+    return state
   end
   return nil
 end
@@ -31,9 +32,10 @@ function M.new()
   local target_buf = nil
   local target_tab = nil
   local in_ex_cmd = false
+  local in_ex_normal = false
   local cmdline_start_idx = nil
   local skip_next_c_to_n = false
-  local last_undo_seq = nil
+  local last_undo_state = nil
 
   local observer = {}
 
@@ -48,16 +50,18 @@ function M.new()
     if not active or not target_buf or not vim.api.nvim_buf_is_valid(target_buf) then
       return
     end
-    local current_seq = read_undo_seq(target_buf)
-    if current_seq ~= nil and last_undo_seq ~= nil and current_seq ~= last_undo_seq then
+    local current = read_undo_state(target_buf)
+    if current ~= nil and last_undo_state ~= nil and current.seq_cur ~= last_undo_state.seq_cur then
       record({
         kind = "undo_change",
-        from_seq = last_undo_seq,
-        to_seq = current_seq,
+        from_seq = last_undo_state.seq_cur,
+        to_seq = current.seq_cur,
+        from_seq_last = last_undo_state.seq_last,
+        to_seq_last = current.seq_last,
       })
     end
-    if current_seq ~= nil then
-      last_undo_seq = current_seq
+    if current ~= nil then
+      last_undo_state = current
     end
   end
 
@@ -84,9 +88,10 @@ function M.new()
     events = {}
     active = true
     in_ex_cmd = false
+    in_ex_normal = false
     cmdline_start_idx = nil
     skip_next_c_to_n = false
-    last_undo_seq = read_undo_seq(buf)
+    last_undo_state = read_undo_state(buf)
 
     ns = vim.api.nvim_create_namespace("cadence_input_" .. tostring(instance_counter))
     aug = vim.api.nvim_create_augroup("CadenceInputObserver_" .. tostring(instance_counter), { clear = true })
@@ -97,7 +102,12 @@ function M.new()
       end
 
       check_undo_transition()
-      in_ex_cmd = false
+      if typed ~= "" then
+        in_ex_cmd = false
+        in_ex_normal = false
+      elseif not in_ex_normal then
+        in_ex_cmd = false
+      end
       local mode = vim.api.nvim_get_mode().mode
       local key_str = vim.fn.keytrans(key or "")
       local typed_str = typed ~= nil and vim.fn.keytrans(typed) or nil
@@ -118,6 +128,7 @@ function M.new()
         mode = mode,
         rec = vim.fn.reg_recording(),
         exec = vim.fn.reg_executing(),
+        in_ex_normal = in_ex_normal,
         in_exercise_buf = true,
       })
     end, ns)
@@ -143,6 +154,7 @@ function M.new()
           from = from,
           to = to,
           operator = operator,
+          in_ex_normal = in_ex_normal,
           in_exercise_buf = true,
         })
       end,
@@ -189,10 +201,12 @@ function M.new()
         end
 
         cmdline_start_idx = nil
-        if not abort then
+        if not abort and cmdtype == ":" then
           in_ex_cmd = true
+          in_ex_normal = cmdline:find("norm", 1, true) ~= nil
           vim.schedule(function()
             in_ex_cmd = false
+            in_ex_normal = false
           end)
         end
 
@@ -249,6 +263,7 @@ function M.new()
   end
 
   function observer:peek_events()
+    check_undo_transition()
     return events
   end
 
@@ -269,6 +284,7 @@ function M.new()
     target_buf = nil
     target_tab = nil
     in_ex_cmd = false
+    in_ex_normal = false
     cmdline_start_idx = nil
     skip_next_c_to_n = false
     return events

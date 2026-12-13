@@ -352,4 +352,77 @@ describe("evaluation.evidence", function()
     assert.equal(summary.operations[6].kind, "motion")
     assert.equal(summary.operations[6].key, "f'")
   end)
+
+  it("attributes redo, change-list motions g;/g,, and visual block insert I", function()
+    local redo_summary = evidence.analyze({
+      { kind = "undo_change", from_seq = 0, to_seq = 1, from_seq_last = 0, to_seq_last = 1 },
+      { kind = "undo_change", from_seq = 1, to_seq = 0, from_seq_last = 1, to_seq_last = 1 },
+      { kind = "undo_change", from_seq = 0, to_seq = 1, from_seq_last = 1, to_seq_last = 1 },
+    }, {})
+    assert.equal(#redo_summary.operations, 2)
+    assert.equal(redo_summary.operations[1].kind, "undo")
+    assert.equal(redo_summary.operations[2].kind, "redo")
+
+    local change_summary = evidence.analyze({
+      { kind = "on_key", key = "g", typed = "g", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = ";", typed = ";", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "g", typed = "g", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = ",", typed = ",", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+    }, {})
+    assert.equal(#change_summary.operations, 2)
+    assert.equal(change_summary.operations[1].kind, "motion")
+    assert.equal(change_summary.operations[1].key, "g;")
+    assert.equal(change_summary.operations[2].kind, "motion")
+    assert.equal(change_summary.operations[2].key, "g,")
+
+    local vblock_summary = evidence.analyze({
+      { kind = "on_key", key = "<C-V>", typed = "<C-V>", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "\22", operator = "", in_exercise_buf = true },
+      { kind = "on_key", key = "j", typed = "j", typed_empty = false, mode = "\22", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "I", typed = "I", typed_empty = false, mode = "\22", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "\22", to = "i", operator = "", in_exercise_buf = true },
+      { kind = "on_key", key = "#", typed = "#", typed_empty = false, mode = "i", exec = "", in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 2, start_row = 0, start_col = 0, old_end_row = 0, old_end_col = 0, new_end_row = 0, new_end_col = 1 },
+      { kind = "on_key", key = "<Esc>", typed = "<Esc>", typed_empty = false, mode = "i", exec = "", in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 3, start_row = 1, start_col = 0, old_end_row = 0, old_end_col = 0, new_end_row = 0, new_end_col = 1 },
+      { kind = "mode_changed", from = "i", to = "n", operator = "", in_exercise_buf = true },
+    }, {})
+    assert.equal(vblock_summary.confidence, "high")
+    assert.equal(vblock_summary.stats.external_mutations, 0)
+    assert.equal(#vblock_summary.operations, 1)
+    assert.equal(vblock_summary.operations[1].kind, "visual_operator")
+    assert.equal(vblock_summary.operations[1].operator, "I")
+    assert.equal(vblock_summary.operations[1].visual_mode, "\22")
+
+    local vblock_change = evidence.analyze({
+      { kind = "on_key", key = "<C-V>", typed = "<C-V>", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "\22", operator = "", in_exercise_buf = true },
+      { kind = "on_key", key = "2", typed = "2", typed_empty = false, mode = "\22", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "j", typed = "j", typed_empty = false, mode = "\22", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "c", typed = "c", typed_empty = false, mode = "\22", exec = "", in_exercise_buf = true },
+      { kind = "text_yank", operator = "c", regname = "", regtype = "\22", visual = true, in_exercise_buf = true },
+      { kind = "mode_changed", from = "\22", to = "i", operator = "c", in_exercise_buf = true },
+      { kind = "mode_changed", from = "i", to = "ic", operator = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "ic", to = "i", operator = "", in_exercise_buf = true },
+      { kind = "on_key", key = "<Esc>", typed = "<Esc>", typed_empty = false, mode = "i", exec = "", in_exercise_buf = true },
+      { kind = "buffer_bytes", tick = 2, start_row = 1, start_col = 0, old_end_row = 0, old_end_col = 1, new_end_row = 0, new_end_col = 1 },
+      { kind = "buffer_bytes", tick = 3, start_row = 2, start_col = 0, old_end_row = 0, old_end_col = 1, new_end_row = 0, new_end_col = 1 },
+      { kind = "mode_changed", from = "i", to = "n", operator = "", in_exercise_buf = true },
+    }, {})
+    assert.equal(vblock_change.confidence, "high")
+    assert.equal(vblock_change.stats.external_mutations, 0)
+    assert.equal(#vblock_change.operations, 1)
+    assert.equal(vblock_change.operations[1].kind, "visual_operator")
+    assert.equal(vblock_change.operations[1].operator, "c")
+
+    local focus_reset = evidence.analyze({
+      { kind = "on_key", key = "<C-V>", typed = "<C-V>", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "mode_changed", from = "n", to = "\22", operator = "", in_exercise_buf = true },
+      { kind = "focus_change", in_exercise_buf = false },
+      { kind = "buffer_bytes", tick = 9, start_row = 0, start_col = 0, old_end_row = 0, old_end_col = 1, new_end_row = 0, new_end_col = 0 },
+      { kind = "buffer_bytes", tick = 10, start_row = 0, start_col = 0, old_end_row = 0, old_end_col = 1, new_end_row = 0, new_end_col = 0 },
+    }, {})
+    assert.equal(focus_reset.confidence, "low")
+    assert.equal(focus_reset.stats.external_mutations, 1)
+  end)
 end)

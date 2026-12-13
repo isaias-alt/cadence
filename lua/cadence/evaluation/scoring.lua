@@ -63,12 +63,23 @@ local function score_operation(operation)
   return has_direct_or_declared and 100 or 85
 end
 
+local function expected_undo_count(exercise)
+  local count = 0
+  for _, spec in ipairs(exercise.expected_operations or {}) do
+    if spec.kind == "undo" then
+      count = count + 1
+    end
+  end
+  return count
+end
+
 local function score_precision(exercise, outcome, precision)
   if not outcome.buf_valid then
     return 0
   end
   local score = 100
-  score = score - (precision.undo_count or 0) * 15
+  local unexpected_undos = math.max(0, (precision.undo_count or 0) - expected_undo_count(exercise))
+  score = score - unexpected_undos * 15
   score = score - (precision.external_mutations or 0) * 25
   local expected_mutations = exercise.scoring and exercise.scoring.expected_buffer_mutations or nil
   if expected_mutations ~= nil and (precision.buffer_mutations or 0) > expected_mutations then
@@ -85,7 +96,8 @@ local function score_efficiency(exercise, outcome, operation, precision, evidenc
     or math.max(1, #(exercise.expected_operations or {}))
   local observed = count_substantive_operations(evidence_summary.operations)
   local extra = math.max(0, observed - baseline)
-  local score = 100 - (extra * 15) - ((precision.undo_count or 0) * 10)
+  local unexpected_undos = math.max(0, (precision.undo_count or 0) - expected_undo_count(exercise))
+  local score = 100 - (extra * 15) - (unexpected_undos * 10)
   if operation.status == "unmatched" then
     score = math.min(score, 50)
   end

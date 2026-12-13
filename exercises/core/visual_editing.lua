@@ -51,4 +51,64 @@ return {
       { mode = "n", lhs = "V" },
     },
   },
+  {
+    id = "visual-block-delete",
+    title = "Delete a column in Visual Block mode",
+    description = "Select the leading '#' column across all three lines with <C-v>2j and delete it with d.",
+    stage = "native",
+    topic = "visual-editing",
+    kind = "focused",
+    difficulty = 2,
+    skills = { "visual_editing" },
+    hints = {
+      "Enter Visual Block mode with <C-v>.",
+      "Extend down two lines with 2j, then press d.",
+    },
+    evaluation_mode = "skill",
+    initial_state = {
+      lines = { "#alpha", "#beta", "#gamma" },
+      cursor = { 1, 0 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "alpha", "beta", "gamma" },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "visual_operator", operator = "d", visual_mode = "<C-v>" },
+    },
+    relevant_keys = {
+      { mode = "n", lhs = "<C-v>" },
+    },
+  },
+  {
+    id = "visual-block-insert",
+    title = "Prefix lines in Visual Block mode with I",
+    description = "Use <C-v>2jI# <Esc> to insert '# ' at the start of all three lines.",
+    stage = "native",
+    topic = "visual-editing",
+    kind = "applied",
+    difficulty = 3,
+    skills = { "visual_editing", "insert_modes" },
+    hints = {
+      "Select column 0 across all 3 lines with <C-v>2j.",
+      "Press I, type '# ', then press <Esc> to apply to every line.",
+    },
+    evaluation_mode = "skill",
+    initial_state = {
+      lines = { "alpha", "beta", "gamma" },
+      cursor = { 1, 0 },
+      mode = "n",
+    },
+    target_state = {
+      lines = { "# alpha", "# beta", "# gamma" },
+      mode = "n",
+    },
+    expected_operations = {
+      { kind = "visual_operator", operator = "I", visual_mode = "<C-v>" },
+    },
+    relevant_keys = {
+      { mode = "n", lhs = "<C-v>" },
+    },
+  },
 }

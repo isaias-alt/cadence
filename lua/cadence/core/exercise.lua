@@ -24,6 +24,8 @@ local VALID_OPERATION_KINDS = {
   fold_op = true,
   diagnostic_jump = true,
   window_op = true,
+  undo = true,
+  redo = true,
 }
 
 local ALLOWED_WINDOW_OPTIONS = {
