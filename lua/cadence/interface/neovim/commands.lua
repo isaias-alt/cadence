@@ -121,6 +121,28 @@ local function emit(cadence, message, level)
 end
 
 function M.register(cadence)
+  vim.api.nvim_create_user_command("Cadence", function(opts)
+    local tab = opts.args ~= "" and opts.args or nil
+    local ok, err = cadence.open({ tab = tab })
+    if not ok then
+      emit(cadence, "Cadence: " .. tostring(err), vim.log.levels.ERROR)
+    end
+  end, {
+    nargs = "?",
+    force = true,
+    complete = function(arg_lead)
+      local tabs = { "exercises", "curriculum", "progress", "environment" }
+      local matches = {}
+      for _, name in ipairs(tabs) do
+        if arg_lead == "" or name:sub(1, #arg_lead) == arg_lead then
+          table.insert(matches, name)
+        end
+      end
+      return matches
+    end,
+    desc = "Open the Cadence dual-pane interactive workspace",
+  })
+
   vim.api.nvim_create_user_command("CadenceStart", function(opts)
     local id = opts.args ~= "" and opts.args or nil
     local ok, info_or_err = cadence.start(id)

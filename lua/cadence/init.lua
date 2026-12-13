@@ -15,12 +15,14 @@ local json_store = require("cadence.infrastructure.storage.json_store")
 local commands = require("cadence.interface.neovim.commands")
 local ui = require("cadence.interface.neovim.ui")
 local picker = require("cadence.interface.neovim.picker")
+local hub_mod = require("cadence.interface.neovim.hub")
 
 local M = {}
 
 local initialized = false
 local notify_enabled = true
 local ui_enabled = true
+local layout_mode = "current_window"
 local auto_check_enabled = true
 local auto_check_debounce_ms = 200
 local configured_keymaps = {}
@@ -31,6 +33,7 @@ local registry = nil
 local progress = nil
 local curriculum = nil
 local auto_watcher = nil
+local hub = nil
 local configured_semantic_mappings = {}
 
 local function build_ignore_keymap_set(keymaps)
@@ -111,7 +114,48 @@ local function ensure_initialized()
 end
 
 function M.notifications_enabled()
-  return notify_enabled
+  return notify_enabled and not (hub and hub:is_open())
+end
+
+function M.auto_check_enabled()
+  return auto_check_enabled
+end
+
+function M.keymaps()
+  local copy = {}
+  for k, v in pairs(configured_keymaps) do
+    copy[k] = v
+  end
+  return copy
+end
+
+function M.is_open()
+  return hub ~= nil and hub:is_open()
+end
+
+function M.hub_mode()
+  return hub and hub:mode() or "closed"
+end
+
+function M.workspace()
+  return hub and hub:workspace() or nil
+end
+
+function M.open(opts)
+  local ready, init_err = ensure_initialized()
+  if not ready then
+    return false, init_err
+  end
+  if not hub then
+    hub = hub_mod.new(M)
+  end
+  return hub:open(opts)
+end
+
+function M.close()
+  if hub then
+    hub:close()
+  end
 end
 
 function M.setup(opts)
@@ -123,6 +167,9 @@ function M.setup(opts)
   end
 
   stop_auto_watcher()
+  if hub and hub:is_open() then
+    hub:close()
+  end
   if session and session:status() == "active" then
     session:cancel()
   end
@@ -130,6 +177,7 @@ function M.setup(opts)
 
   notify_enabled = opts.notify ~= false
   ui_enabled = opts.ui ~= false
+  layout_mode = opts.layout == "float" and "float" or "current_window"
   auto_check_enabled = opts.auto_check ~= false
   auto_check_debounce_ms = type(opts.auto_check_debounce_ms) == "number" and opts.auto_check_debounce_ms or 200
   configured_keymaps = type(opts.keymaps) == "table" and opts.keymaps or {}
@@ -206,6 +254,7 @@ function M.setup(opts)
   end
   progress = progress_mod.new(store)
   curriculum = curriculum_mod.new(registry, progress)
+  hub = hub_mod.new(M)
   initialized = true
 
   if opts.register_commands ~= false then
@@ -267,16 +316,39 @@ function M.start(exercise_or_id)
 
   ui.close_result()
   stop_auto_watcher()
+
+  if layout_mode == "float" and hub and not hub:is_open() then
+    hub:open({ skip_menu = true })
+  end
+
+  local using_hub = hub ~= nil and hub:is_open()
+  if using_hub then
+    adapter.set_target_win(hub:workspace():left_win())
+  else
+    adapter.set_target_win(nil)
+  end
+
   local ok, info_or_err = session:start(definition)
   if ok and adapter then
     local buf = adapter.exercise_buf()
     apply_exercise_keymaps(buf)
-    if ui_enabled then
+    if using_hub then
+      hub:enter_practice(info_or_err, buf)
+    elseif ui_enabled then
       ui.render_banner(buf, info_or_err)
     end
     start_auto_watcher()
   end
   return ok, info_or_err
+end
+
+function M.peek_next_exercise()
+  if not registry or not session then
+    return nil
+  end
+  local current = session:current()
+  local ref = current and current.exercise or session:last_exercise()
+  return registry:next_after(ref and ref.id or nil)
 end
 
 function M.next()
@@ -285,9 +357,7 @@ function M.next()
     return false, init_err
   end
 
-  local current = session:current()
-  local ref = current and current.exercise or session:last_exercise()
-  local next_ex = registry:next_after(ref and ref.id or nil)
+  local next_ex = M.peek_next_exercise()
   if not next_ex then
     return false, "no next exercise available"
   end
@@ -312,7 +382,9 @@ function M.check()
     if progress and active_exercise then
       progress:record_attempt(active_exercise, result_or_err)
     end
-    if ui_enabled then
+    if hub and hub:is_open() then
+      hub:enter_result(result_or_err)
+    elseif ui_enabled then
       ui.show_result(result_or_err)
     end
     if on_result_callback then
@@ -328,7 +400,11 @@ function M.cancel()
   end
   stop_auto_watcher()
   ui.close_result()
-  return session:cancel()
+  local ok, err = session:cancel()
+  if ok and hub and hub:is_open() then
+    hub:show_menu("exercises")
+  end
+  return ok, err
 end
 
 function M.retry()
@@ -337,11 +413,19 @@ function M.retry()
   end
   stop_auto_watcher()
   ui.close_result()
+  local using_hub = hub ~= nil and hub:is_open()
+  if using_hub then
+    adapter.set_target_win(hub:workspace():left_win())
+  else
+    adapter.set_target_win(nil)
+  end
   local ok, info_or_err = session:retry()
   if ok and adapter then
     local buf = adapter.exercise_buf()
     apply_exercise_keymaps(buf)
-    if ui_enabled then
+    if using_hub then
+      hub:enter_practice(info_or_err, buf)
+    elseif ui_enabled then
       ui.render_banner(buf, info_or_err)
     end
     start_auto_watcher()
@@ -354,10 +438,14 @@ function M.hint()
     return false, "no active exercise session"
   end
   local ok, hint_or_err = session:next_hint()
-  if ok and ui_enabled and adapter then
+  if ok and adapter then
     local active = session:current()
     if active then
-      ui.render_banner(adapter.exercise_buf(), active)
+      if hub and hub:is_open() then
+        hub:render_practice_brief(active)
+      elseif ui_enabled then
+        ui.render_banner(adapter.exercise_buf(), active)
+      end
     end
   end
   return ok, hint_or_err
@@ -442,6 +530,9 @@ end
 
 function M.reset()
   stop_auto_watcher()
+  if hub and hub:is_open() then
+    hub:close()
+  end
   if session and session:status() == "active" then
     session:cancel()
   end
@@ -449,6 +540,7 @@ function M.reset()
   initialized = false
   notify_enabled = true
   ui_enabled = true
+  layout_mode = "current_window"
   auto_check_enabled = true
   auto_check_debounce_ms = 200
   configured_keymaps = {}
@@ -459,6 +551,7 @@ function M.reset()
   progress = nil
   curriculum = nil
   auto_watcher = nil
+  hub = nil
   configured_semantic_mappings = {}
 end
 
