@@ -95,6 +95,15 @@ local INSERT_ENTRY_KEYS = {
   C = true,
 }
 
+local FOLD_SUFFIX_KEYS = {
+  a = true,
+  c = true,
+  o = true,
+  M = true,
+  R = true,
+  d = true,
+}
+
 local function is_operator_pending_mode(mode)
   return type(mode) == "string" and mode:sub(1, 2) == "no"
 end
@@ -227,6 +236,7 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
   local pending_replace_candidate = nil
   local pending_mark_set = false
   local pending_mark_jump_style = nil
+  local pending_fold_prefix = false
   local pending_dot_emit = false
   local last_normal_insert_key = nil
   local active_macro_rec = ""
@@ -563,6 +573,21 @@ function M.analyze(raw_events, conflicts, semantic_mappings)
                 certainty = "direct",
               })
             end
+          elseif pending_fold_prefix then
+            pending_fold_prefix = false
+            pending_count = ""
+            if FOLD_SUFFIX_KEYS[ev.key] then
+              table.insert(operations, {
+                kind = "fold_op",
+                key = "z" .. ev.key,
+                certainty = "direct",
+                via_mapping = active_mapping_typed,
+              })
+            end
+          elseif ev.key == "z" then
+            pending_fold_prefix = true
+            pending_motion_prefix = nil
+            pending_count = ""
           elseif ev.key == '"' then
             expecting_register = true
             pending_motion_prefix = nil

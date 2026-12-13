@@ -104,4 +104,27 @@ describe("evaluation.evaluator", function()
     assert.equal(result.status, "unsuccessful")
     assert.equal(result.outcome.correct, false)
   end)
+
+  it("validates fold_closed_at and fold_open_at target conditions", function()
+    local ok, fold_ex = exercise.validate({
+      id = "fold-check",
+      title = "Fold check",
+      evaluation_mode = "skill",
+      initial_state = { lines = { "fn()", "  body", "end" }, cursor = { 2, 2 } },
+      target_state = { lines = { "fn()", "  body", "end" }, fold_closed_at = 2, mode = "n" },
+      expected_operations = { { kind = "fold_op", key = "zc" } },
+    })
+    assert.truthy(ok)
+
+    local initial = { lines = { "fn()", "  body", "end" }, cursor = { 2, 2 }, mode = "n", buf_valid = true, folds = { closed_lines = {} } }
+    local open_final = { lines = { "fn()", "  body", "end" }, cursor = { 2, 2 }, mode = "n", buf_valid = true, folds = { closed_lines = {} } }
+    local closed_final = { lines = { "fn()", "  body", "end" }, cursor = { 2, 2 }, mode = "n", buf_valid = true, folds = { closed_lines = { [2] = true } } }
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "z", typed = "z", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "c", typed = "c", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(evaluator.evaluate(fold_ex, initial, open_final, summary).status, "unsuccessful")
+    assert.equal(evaluator.evaluate(fold_ex, initial, closed_final, summary).status, "successful")
+  end)
 end)

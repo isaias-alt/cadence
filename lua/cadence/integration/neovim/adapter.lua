@@ -8,6 +8,8 @@ local M = {}
 
 local SAVED_WIN_OPTIONS = {
   "foldenable",
+  "foldmethod",
+  "foldlevel",
   "spell",
   "list",
 }
@@ -71,6 +73,7 @@ function M.new(opts)
       prev_buf = prev_buf,
       prev_cursor = prev_cursor,
       win_options = prev_win_options,
+      quickfix = nil,
     }
 
     local buf = vim.api.nvim_create_buf(false, true)
@@ -80,6 +83,12 @@ function M.new(opts)
     vim.api.nvim_set_option_value("modeline", false, { buf = buf })
     vim.api.nvim_set_option_value("modifiable", true, { buf = buf })
 
+    if exercise.initial_state.buffer_options then
+      for name, value in pairs(exercise.initial_state.buffer_options) do
+        vim.api.nvim_set_option_value(name, value, { buf = buf })
+      end
+    end
+
     vim.api.nvim_win_set_buf(win, buf)
     vim.api.nvim_set_option_value("foldenable", false, { win = win })
 
@@ -87,6 +96,26 @@ function M.new(opts)
     vim.api.nvim_set_option_value("undolevels", -1, { buf = buf })
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, exercise.initial_state.lines)
     vim.api.nvim_set_option_value("undolevels", prev_ul, { buf = buf })
+
+    if exercise.initial_state.window_options then
+      for name, value in pairs(exercise.initial_state.window_options) do
+        vim.api.nvim_set_option_value(name, value, { win = win })
+      end
+    end
+
+    if exercise.initial_state.quickfix and #exercise.initial_state.quickfix > 0 then
+      saved_env.quickfix = vim.fn.getqflist({ all = 1 })
+      local qf_items = {}
+      for _, item in ipairs(exercise.initial_state.quickfix) do
+        table.insert(qf_items, {
+          bufnr = buf,
+          lnum = item.lnum,
+          col = item.col,
+          text = item.text,
+        })
+      end
+      vim.fn.setqflist({}, "r", { title = "Cadence", items = qf_items })
+    end
 
     if vim.api.nvim_get_mode().mode ~= "n" then
       vim.cmd("stopinsert")
@@ -130,6 +159,15 @@ function M.new(opts)
         end
       end
       restore_win_options(env.win, env.win_options)
+    end
+
+    if env and env.quickfix ~= nil then
+      pcall(vim.cmd, "cclose")
+      pcall(vim.fn.setqflist, {}, "r", {
+        title = env.quickfix.title or "",
+        items = env.quickfix.items or {},
+        idx = env.quickfix.idx or 1,
+      })
     end
 
     if buf and vim.api.nvim_buf_is_valid(buf) then

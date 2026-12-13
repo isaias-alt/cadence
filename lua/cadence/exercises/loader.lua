@@ -16,6 +16,7 @@ local CORE_MODULES = {
   "exercises/core/repeat_and_undo.lua",
   "exercises/core/marks_and_jumps.lua",
   "exercises/core/ex_commands.lua",
+  "exercises/core/neovim_native.lua",
   "exercises/core/combined.lua",
   "exercises/core/macros.lua",
 }

@@ -21,6 +21,19 @@ local VALID_OPERATION_KINDS = {
   insert_entry = true,
   macro_record = true,
   macro_exec = true,
+  fold_op = true,
+}
+
+local ALLOWED_WINDOW_OPTIONS = {
+  foldenable = "boolean",
+  foldmethod = "string",
+  foldlevel = "number",
+}
+
+local ALLOWED_BUFFER_OPTIONS = {
+  shiftwidth = "number",
+  tabstop = "number",
+  expandtab = "boolean",
 }
 
 local VALID_STAGES = {
@@ -161,6 +174,10 @@ local function validate_expected_operation(spec, label, errors)
     if spec.register ~= nil and not is_non_empty_string(spec.register) then
       table.insert(errors, label .. " " .. spec.kind .. " register must be a non-empty string")
     end
+  elseif spec.kind == "fold_op" then
+    if spec.key ~= nil and not is_non_empty_string(spec.key) then
+      table.insert(errors, label .. " fold_op key must be a non-empty string")
+    end
   end
 end
 
@@ -181,6 +198,58 @@ local function validate_relevant_keys(relevant_keys, errors)
       table.insert(errors, "relevant_keys[" .. i .. "] requires mode and lhs")
     else
       table.insert(normalized, { mode = entry.mode, lhs = entry.lhs })
+    end
+  end
+  return normalized
+end
+
+local function validate_scoped_options(options, allowed, label, errors)
+  if options == nil then
+    return nil
+  end
+  if type(options) ~= "table" then
+    table.insert(errors, label .. " must be a table")
+    return nil
+  end
+  local normalized = {}
+  for name, value in pairs(options) do
+    local expected_type = allowed[name]
+    if not expected_type then
+      table.insert(errors, label .. "." .. tostring(name) .. " is not supported")
+    elseif type(value) ~= expected_type then
+      table.insert(errors, label .. "." .. name .. " must be a " .. expected_type)
+    else
+      normalized[name] = value
+    end
+  end
+  return normalized
+end
+
+local function validate_quickfix_items(items, line_count, errors)
+  if items == nil then
+    return nil
+  end
+  if type(items) ~= "table" or #items == 0 then
+    table.insert(errors, "initial_state.quickfix must be a non-empty list")
+    return nil
+  end
+  local normalized = {}
+  for i, item in ipairs(items) do
+    if type(item) ~= "table" then
+      table.insert(errors, "initial_state.quickfix[" .. i .. "] must be a table")
+    else
+      local lnum = item.lnum
+      local col = item.col or 1
+      local text = item.text or ""
+      if type(lnum) ~= "number" or math.floor(lnum) ~= lnum or lnum < 1 or (line_count and lnum > line_count) then
+        table.insert(errors, "initial_state.quickfix[" .. i .. "].lnum is out of bounds")
+      elseif type(col) ~= "number" or math.floor(col) ~= col or col < 1 then
+        table.insert(errors, "initial_state.quickfix[" .. i .. "].col must be >= 1")
+      elseif type(text) ~= "string" then
+        table.insert(errors, "initial_state.quickfix[" .. i .. "].text must be a string")
+      else
+        table.insert(normalized, { lnum = lnum, col = col, text = text })
+      end
     end
   end
   return normalized
@@ -320,6 +389,9 @@ function M.validate(definition)
   local initial_lines = nil
   local initial_cursor = { 1, 0 }
   local initial_mode = "n"
+  local initial_win_options = nil
+  local initial_buf_options = nil
+  local initial_quickfix = nil
   if type(initial) ~= "table" then
     table.insert(errors, "initial_state must be a table")
   else
@@ -341,12 +413,27 @@ function M.validate(definition)
         initial_mode = initial.mode
       end
     end
+    initial_win_options = validate_scoped_options(
+      initial.window_options,
+      ALLOWED_WINDOW_OPTIONS,
+      "initial_state.window_options",
+      errors
+    )
+    initial_buf_options = validate_scoped_options(
+      initial.buffer_options,
+      ALLOWED_BUFFER_OPTIONS,
+      "initial_state.buffer_options",
+      errors
+    )
+    initial_quickfix = validate_quickfix_items(initial.quickfix, initial_lines and #initial_lines or nil, errors)
   end
 
   local target = definition.target_state
   local target_lines = nil
   local target_cursor = nil
   local target_mode = "n"
+  local target_fold_closed_at = nil
+  local target_fold_open_at = nil
   if type(target) ~= "table" then
     table.insert(errors, "target_state must be a table")
   else
@@ -366,6 +453,22 @@ function M.validate(definition)
         table.insert(errors, "target_state.mode must be a non-empty string")
       else
         target_mode = target.mode
+      end
+    end
+    if target.fold_closed_at ~= nil then
+      local line = target.fold_closed_at
+      if type(line) ~= "number" or math.floor(line) ~= line or line < 1 or (target_lines and line > #target_lines) then
+        table.insert(errors, "target_state.fold_closed_at must be a valid line number")
+      else
+        target_fold_closed_at = line
+      end
+    end
+    if target.fold_open_at ~= nil then
+      local line = target.fold_open_at
+      if type(line) ~= "number" or math.floor(line) ~= line or line < 1 or (target_lines and line > #target_lines) then
+        table.insert(errors, "target_state.fold_open_at must be a valid line number")
+      else
+        target_fold_open_at = line
       end
     end
   end
@@ -409,11 +512,16 @@ function M.validate(definition)
       lines = initial_lines,
       cursor = initial_cursor,
       mode = initial_mode,
+      window_options = initial_win_options,
+      buffer_options = initial_buf_options,
+      quickfix = initial_quickfix,
     },
     target_state = {
       lines = target_lines,
       cursor = target_cursor,
       mode = target_mode,
+      fold_closed_at = target_fold_closed_at,
+      fold_open_at = target_fold_open_at,
     },
     expected_operations = expected_operations,
     relevant_keys = relevant_keys,

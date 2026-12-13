@@ -34,10 +34,12 @@ nvim --cmd "set rtp+=."
 | `:CadenceStart [id]` | Start a specific exercise (defaults to the first curriculum item) |
 | `:CadenceCheck` | Submit the active exercise for evaluation and restore editor state |
 | `:CadenceRetry` | Restart the active or most recent exercise |
+| `:CadenceHint` | Reveal the next progressive hint for the active exercise |
 | `:CadenceCancel` | Cancel the active exercise and restore buffer, cursor, and local options |
 | `:CadenceNext` | Start the next exercise in curriculum order |
 | `:CadenceReview` | Start a recommended review exercise based on attempt history |
 | `:CadenceList [topic]` | List available exercises, optionally filtered by topic |
+| `:CadenceCurriculum` | Show curriculum topics, prerequisites, completion, and skippable topics |
 | `:CadenceProgress` | Show attempt summary, skill proficiency, and weak areas |
 | `:CadenceInspect` | Inspect Neovim options, shadowed core keys, and semantic declarations |
 | `:CadenceDismiss` | Close the floating evaluation result window |

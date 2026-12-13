@@ -271,4 +271,16 @@ describe("evaluation.evidence", function()
     assert.equal(summary.operations[2].register, "a")
     assert.equal(summary.operations[3].register, "a")
   end)
+
+  it("attributes z-prefix fold operations", function()
+    local summary = evidence.analyze({
+      { kind = "on_key", key = "z", typed = "z", typed_empty = false, mode = "n", rec = "", exec = "", in_exercise_buf = true },
+      { kind = "on_key", key = "c", typed = "c", typed_empty = false, mode = "n", rec = "", exec = "", in_exercise_buf = true },
+    }, {})
+
+    assert.equal(summary.confidence, "high")
+    assert.equal(#summary.operations, 1)
+    assert.equal(summary.operations[1].kind, "fold_op")
+    assert.equal(summary.operations[1].key, "zc")
+  end)
 end)

@@ -148,6 +148,12 @@ local function operation_matches(observed, expected)
     end
     return true
   end
+  if expected.kind == "fold_op" then
+    if expected.key ~= nil and observed.key ~= expected.key then
+      return false
+    end
+    return true
+  end
   return false
 end
 
@@ -209,6 +215,9 @@ local function build_feedback(status, outcome, operation_status, confidence, rea
   if outcome.mode_match == false then
     table.insert(messages, "Final editor mode does not match the expected mode.")
   end
+  if outcome.fold_match == false then
+    table.insert(messages, "Final fold state does not match the target fold state.")
+  end
 
   if status == "successful" then
     if confidence == "high" then
@@ -264,10 +273,19 @@ function M.evaluate(exercise, initial_snapshot, final_snapshot, evidence_summary
     mode_match = buf_valid and final_snapshot.mode == target.mode or false
   end
 
+  local fold_match = nil
+  if target.fold_closed_at ~= nil or target.fold_open_at ~= nil then
+    local closed_lines = final_snapshot and final_snapshot.folds and final_snapshot.folds.closed_lines or {}
+    local closed_ok = target.fold_closed_at == nil or closed_lines[target.fold_closed_at] == true
+    local open_ok = target.fold_open_at == nil or closed_lines[target.fold_open_at] ~= true
+    fold_match = buf_valid and closed_ok and open_ok
+  end
+
   local outcome_correct = buf_valid
     and lines_match
     and (cursor_match ~= false)
     and (mode_match ~= false)
+    and (fold_match ~= false)
 
   local operation_status = "not_required"
   local matched_operations = {}
@@ -313,6 +331,7 @@ function M.evaluate(exercise, initial_snapshot, final_snapshot, evidence_summary
     lines_match = lines_match,
     cursor_match = cursor_match,
     mode_match = mode_match,
+    fold_match = fold_match,
     expected_lines = target.lines,
     actual_lines = final_snapshot and final_snapshot.lines or {},
     expected_cursor = target.cursor,
