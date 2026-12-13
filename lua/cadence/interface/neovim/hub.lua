@@ -134,6 +134,7 @@ function M.new(cadence)
   local last_selected_exercise_id = nil
   local last_selected_topic = nil
   local last_exercise_id = nil
+  local last_live_status_text = nil
   local closing_workspace = false
 
   local hub = {}
@@ -739,7 +740,38 @@ function M.new(cadence)
     render_menu_tab()
   end
 
-  function hub:render_practice_brief(info)
+  local function format_live_status(live_outcome, event_count)
+    local base = cadence.auto_check_enabled()
+        and "In progress (auto-check on Normal mode)"
+      or "In progress (manual check)"
+    if not live_outcome or (event_count or 0) == 0 then
+      return base, "Comment"
+    end
+    if live_outcome.mode_match == false then
+      return "Mode mismatch (" .. tostring(live_outcome.actual_mode) .. "); return to Normal with <Esc>", "DiagnosticInfo"
+    end
+    if live_outcome.lines_match == false then
+      return "Lines mismatch - press u to undo, :CadenceRetry, or :CadenceCheck", "DiagnosticWarn"
+    end
+    if live_outcome.cursor_match == false and live_outcome.actual_cursor and live_outcome.expected_cursor then
+      return string.format(
+        "Cursor mismatch (at %d,%d; target %d,%d)",
+        live_outcome.actual_cursor[1],
+        live_outcome.actual_cursor[2],
+        live_outcome.expected_cursor[1],
+        live_outcome.expected_cursor[2]
+      ), "DiagnosticInfo"
+    end
+    if live_outcome.fold_match == false then
+      return "Fold state mismatch - use zc/zo or :CadenceRetry", "DiagnosticInfo"
+    end
+    if live_outcome.correct then
+      return "Target state matched - awaiting operation/check", "DiagnosticOk"
+    end
+    return base, "Comment"
+  end
+
+  function hub:render_practice_brief(info, live_outcome, event_count)
     if not self:is_open() then
       return
     end
@@ -807,15 +839,25 @@ function M.new(cadence)
 
     add_line(lines, hls, "")
     add_line(lines, hls, "STATUS", "Title")
-    local check_mode = cadence.auto_check_enabled()
-        and "In progress (auto-check on Normal mode)"
-      or "In progress (manual check)"
-    add_line(lines, hls, "  " .. check_mode, "Comment")
+    local status_text, status_hl = format_live_status(live_outcome, event_count)
+    last_live_status_text = status_text
+    add_line(lines, hls, "  " .. status_text, status_hl)
 
     ws:set_right_content(lines, hls, {
       title = "Exercise Brief",
       footer = ex.id,
     })
+  end
+
+  function hub:refresh_practice_status(info, live_outcome, event_count)
+    if mode ~= "practice" or not self:is_open() or not info then
+      return
+    end
+    local status_text = format_live_status(live_outcome, event_count)
+    if status_text == last_live_status_text then
+      return
+    end
+    self:render_practice_brief(info, live_outcome, event_count)
   end
 
   function hub:enter_practice(info, exercise_buf)

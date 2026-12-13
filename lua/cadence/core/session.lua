@@ -47,6 +47,38 @@ function M.new(adapter, evaluator_mod, opts)
     return matched
   end
 
+  function session:live_outcome()
+    if state ~= "active" or not active then
+      return false, nil, 0
+    end
+    local snapshot = adapter.capture_state()
+    local matched, outcome = evaluator_mod.matches_target_state(active.exercise, snapshot)
+    local raw_events = type(adapter.peek_events) == "function" and adapter.peek_events() or {}
+    return matched, outcome, #raw_events
+  end
+
+  function session:is_auto_check_ready()
+    if state ~= "active" or not active then
+      return false
+    end
+    local snapshot = adapter.capture_state()
+    local matched = evaluator_mod.matches_target_state(active.exercise, snapshot)
+    if not matched then
+      return false
+    end
+    local has_peek = type(adapter.peek_events) == "function"
+    local raw_events = has_peek and adapter.peek_events() or nil
+    if raw_events ~= nil and #raw_events == 0 then
+      return false
+    end
+    if active.initial_matches_target and raw_events ~= nil then
+      local summary = evidence_mod.analyze(raw_events, active.conflicts, semantic_mappings)
+      local preview = evaluator_mod.evaluate(active.exercise, active.initial_state, snapshot, summary)
+      return preview.operation.status == "matched"
+    end
+    return true
+  end
+
   function session:start(definition)
     if state == "active" then
       return false, "an exercise session is already active"
@@ -74,6 +106,7 @@ function M.new(adapter, evaluator_mod, opts)
     end
 
     local initial_snapshot = adapter.capture_state()
+    local initial_matches_target = evaluator_mod.matches_target_state(normalized, initial_snapshot)
     adapter.start_observation()
 
     active = {
@@ -81,6 +114,7 @@ function M.new(adapter, evaluator_mod, opts)
       conflicts = conflicts,
       adaptation = adaptation,
       initial_state = initial_snapshot,
+      initial_matches_target = initial_matches_target,
       revealed_hints = {},
     }
     last_exercise = normalized

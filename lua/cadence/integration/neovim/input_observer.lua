@@ -238,6 +238,10 @@ function M.new()
     })
   end
 
+  function observer:peek_events()
+    return events
+  end
+
   function observer:stop()
     if not active then
       return events

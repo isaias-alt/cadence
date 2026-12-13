@@ -87,7 +87,11 @@ end
 
 local function start_auto_watcher()
   stop_auto_watcher()
-  if not auto_check_enabled or not adapter or not session then
+  if not adapter or not session then
+    return
+  end
+  local using_hub = hub ~= nil and hub:is_open()
+  if not auto_check_enabled and not using_hub then
     return
   end
   local buf = adapter.exercise_buf()
@@ -97,7 +101,13 @@ local function start_auto_watcher()
   auto_watcher = auto_check_mod.new({
     debounce_ms = auto_check_debounce_ms,
     is_ready = function()
-      return session ~= nil and session:matches_target()
+      return auto_check_enabled and session ~= nil and session:is_auto_check_ready()
+    end,
+    on_activity = function()
+      if hub and hub:is_open() and session and session:status() == "active" then
+        local _, outcome, count = session:live_outcome()
+        hub:refresh_practice_status(session:current(), outcome, count)
+      end
     end,
     on_match = function()
       M.check()

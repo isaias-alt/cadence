@@ -159,6 +159,10 @@ function M.new(opts)
     end
   end
 
+  function adapter.peek_events()
+    return observer:peek_events()
+  end
+
   function adapter.stop_observation()
     return observer:stop()
   end

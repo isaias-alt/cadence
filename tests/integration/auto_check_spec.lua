@@ -108,4 +108,75 @@ describe("hybrid auto-check and opt-in buffer keymaps E2E", function()
     assert.equal(result.evidence_summary.stats.opaque_callbacks, 0)
     assert.equal(result.score.total, 100)
   end)
+
+  it("does not prematurely auto-check marks-and-jumps and auto-checks zc/zo fold exercises", function()
+    cadence.reset()
+    assert.truthy(cadence.setup({
+      notify = false,
+      ui = true,
+      persist = false,
+      auto_check = true,
+      auto_check_debounce_ms = 25,
+    }))
+
+    assert.truthy(cadence.open())
+
+    assert.truthy(cadence.start("mark-set-and-jump"))
+    vim.api.nvim_exec_autocmds("CursorMoved", { buffer = vim.api.nvim_get_current_buf() })
+    vim.wait(70, function()
+      return cadence.hub_mode() == "result"
+    end, 10)
+    assert.equal(cadence.hub_mode(), "practice")
+
+    feed("ma")
+    vim.wait(70, function()
+      return cadence.hub_mode() == "result"
+    end, 10)
+    assert.equal(cadence.hub_mode(), "practice")
+
+    feed("G'a")
+    local mark_done = vim.wait(400, function()
+      return cadence.hub_mode() == "result"
+    end, 10)
+    assert.truthy(mark_done)
+    assert.equal(cadence.last_result().status, "successful")
+
+    assert.truthy(cadence.start("jump-back-ctrl-o"))
+    vim.wait(70, function()
+      return cadence.hub_mode() == "result"
+    end, 10)
+    assert.equal(cadence.hub_mode(), "practice")
+    feed("G<C-o>")
+    local jump_done = vim.wait(400, function()
+      return cadence.hub_mode() == "result"
+    end, 10)
+    assert.truthy(jump_done)
+    assert.equal(cadence.last_result().status, "successful")
+
+    assert.truthy(cadence.start("native-fold-close-zc"))
+    feed("zc")
+    local zc_done = vim.wait(400, function()
+      return cadence.hub_mode() == "result"
+    end, 10)
+    assert.truthy(zc_done)
+    assert.equal(cadence.last_result().status, "successful")
+
+    assert.truthy(cadence.start("native-fold-open-zo"))
+    feed("zo")
+    local zo_done = vim.wait(400, function()
+      return cadence.hub_mode() == "result"
+    end, 10)
+    assert.truthy(zo_done)
+    assert.equal(cadence.last_result().status, "successful")
+
+    assert.truthy(cadence.start("delete-word-dw"))
+    feed("x")
+    vim.wait(70, function()
+      return false
+    end, 10)
+    local brief = table.concat(vim.api.nvim_buf_get_lines(cadence.workspace():right_buf(), 0, -1, false), "\n")
+    assert.truthy(brief:find("mismatch", 1, true) ~= nil)
+
+    cadence.close()
+  end)
 end)

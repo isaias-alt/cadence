@@ -31,6 +31,9 @@ local function create_fake_adapter(opts)
     start_observation = function()
       table.insert(calls, "start_observation")
     end,
+    peek_events = function()
+      return opts.peek_events or opts.events or {}
+    end,
     stop_observation = function()
       table.insert(calls, "stop_observation")
       return opts.events or {}
@@ -198,5 +201,44 @@ describe("core.session", function()
     assert.equal(s:matches_target(), false)
     assert.equal(s:matches_target(), true)
     assert.equal(s:status(), "active")
+  end)
+
+  it("blocks premature auto-check on round-trip exercises until expected operations complete", function()
+    local live_events = {}
+    local adapter = create_fake_adapter({
+      states = {
+        { lines = { "anchor", "bottom" }, cursor = { 1, 0 }, mode = "n", buf_valid = true },
+        { lines = { "anchor", "bottom" }, cursor = { 1, 0 }, mode = "n", buf_valid = true },
+        { lines = { "anchor", "bottom" }, cursor = { 1, 0 }, mode = "n", buf_valid = true },
+        { lines = { "anchor", "bottom" }, cursor = { 1, 0 }, mode = "n", buf_valid = true },
+      },
+      peek_events = live_events,
+    })
+
+    local round_trip = {
+      id = "round-trip-mark",
+      title = "Round trip",
+      evaluation_mode = "workflow",
+      initial_state = { lines = { "anchor", "bottom" }, cursor = { 1, 0 }, mode = "n" },
+      target_state = { lines = { "anchor", "bottom" }, cursor = { 1, 0 }, mode = "n" },
+      expected_operations = {
+        { kind = "mark_set", mark = "a" },
+        { kind = "motion", key = "G" },
+        { kind = "mark_jump", style = "'", mark = "a" },
+      },
+    }
+
+    local s = session_mod.new(adapter, evaluator)
+    assert.truthy(s:start(round_trip))
+    assert.equal(s:is_auto_check_ready(), false)
+
+    table.insert(live_events, { kind = "on_key", key = "m", typed = "m", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true })
+    table.insert(live_events, { kind = "on_key", key = "a", typed = "a", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true })
+    assert.equal(s:is_auto_check_ready(), false)
+
+    table.insert(live_events, { kind = "on_key", key = "G", typed = "G", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true })
+    table.insert(live_events, { kind = "on_key", key = "'", typed = "'", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true })
+    table.insert(live_events, { kind = "on_key", key = "a", typed = "a", typed_empty = false, mode = "n", exec = "", in_exercise_buf = true })
+    assert.equal(s:is_auto_check_ready(), true)
   end)
 end)
