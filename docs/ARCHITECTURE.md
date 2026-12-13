@@ -154,9 +154,9 @@ Responsibilities:
 - Inspect selections.
 - Inspect editor modes.
 - Inspect windows and buffers.
-- Apply controlled exercise setup in an isolated scratch buffer in the current window.
+- Apply controlled exercise setup in an isolated scratch buffer (inside the current window or a dedicated floating workspace pane).
 - Observe supported editor events.
-- Restore the user's window, buffer, cursor, and modified local options after an exercise without mutating global registers.
+- Restore the user's window, buffer, cursor, quickfix list (when used), and modified local options after an exercise without mutating global registers.
 
 The core must not directly depend on Neovim API objects.
 
@@ -358,7 +358,7 @@ A typical exercise session follows this sequence:
 5. Prepare the initial exercise state.
 6. Start input and state observation.
 7. Allow the user to perform the task.
-8. Detect completion via explicit submission (for example `:CadenceCheck` / `check()`, excluded from attempt evidence) or user cancellation (`:CadenceCancel` / `cancel()`).
+8. Detect completion via hybrid auto-check (debounced passive state match in Normal mode, configurable) or explicit submission (`:CadenceCheck` / opt-in buffer-local check keymap, excluded from attempt evidence), or user cancellation (`:CadenceCancel` / `cancel()`).
 9. Collect final state and available evidence.
 10. Evaluate the result.
 11. Store the attempt.

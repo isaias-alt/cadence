@@ -2,58 +2,81 @@
 
 **Interactive Vim and Neovim learning platform.**
 
-Cadence trains editing fluency through isolated interactive exercises, multi-signal evaluation, and adaptation to your real Neovim configuration. It requires **Neovim >= 0.12**, uses native Neovim APIs only, has zero third-party plugin dependencies, and never overwrites or imposes keymaps.
+Cadence trains editing fluency through isolated interactive exercises, multi-signal evaluation, and adaptation to your real Neovim configuration. It requires **Neovim >= 0.12**, uses native Neovim APIs only, has zero third-party plugin dependencies, and never overwrites or imposes global keymaps.
 
 ## Quick start
 
-1. Add the repository to Neovim's `runtimepath` (with your plugin manager or directly):
+1. Launch Neovim with Cadence on `runtimepath`:
 
 ```bash
-nvim --cmd "set rtp+=."
+# With your existing config (safe with plugin managers like lazy.nvim that reset rtp):
+nvim -c "set rtp+=. | runtime plugin/cadence.lua"
+
+# Or clean without plugins:
+nvim --clean --cmd "set rtp+=."
 ```
 
-2. Pick or start an exercise inside Neovim:
+2. Open the interactive dual-pane workspace:
 
 ```vim
-:CadencePick
-:CadenceStart delete-word-dw
+:Cadence
 ```
 
-3. Perform the task in the isolated scratch buffer, then submit or exit:
+3. Navigate exercises with `j`/`k`, inspect live previews on the right pane, and press `<CR>` to start. When you reach the target state in Normal mode, hybrid auto-check evaluates automatically after a short debounce (~200ms), or submit anytime with `:CadenceCheck`.
 
-```vim
-:CadenceCheck
-:CadenceCancel
-```
+## Workspace shortcuts
+
+Local one-key actions apply only inside Cadence's read-only Menu and Result panes (never inside your files or globally):
+
+| View | Keys | Action |
+| --- | --- | --- |
+| Menu | `j`/`k`, `<CR>` | Move selection and start/repeat exercise or topic |
+| Menu | `1` `2` `3` `4` / `<Tab>` | Switch tabs (`Exercises`, `Curriculum`, `Progress`, `Environment`) |
+| Menu | `R` | Start a recommended review exercise |
+| Menu | `q` / `<Esc>` | Close Cadence and restore your window |
+| Result | `n` / `<CR>` | Start next exercise (or retry on failure) |
+| Result | `r` | Retry the same exercise |
+| Result | `m` / `<BS>` | Return to the Exercises menu |
+| Result | `q` / `<Esc>` | Close Cadence |
 
 ## Commands
 
 | Command | Action |
 | --- | --- |
+| `:Cadence [tab]` | Open the dual-pane interactive workspace (`exercises`, `curriculum`, `progress`, `environment`) |
 | `:CadencePick [topic]` | Open native selector (`vim.ui.select`) with completion badges |
 | `:CadenceStart [id]` | Start a specific exercise (defaults to the first curriculum item) |
-| `:CadenceCheck` | Submit the active exercise for evaluation and restore editor state |
+| `:CadenceCheck` | Submit the active exercise for evaluation immediately |
 | `:CadenceRetry` | Restart the active or most recent exercise |
 | `:CadenceHint` | Reveal the next progressive hint for the active exercise |
-| `:CadenceCancel` | Cancel the active exercise and restore buffer, cursor, and local options |
+| `:CadenceCancel` | Cancel the active exercise and restore editor state |
 | `:CadenceNext` | Start the next exercise in curriculum order |
 | `:CadenceReview` | Start a recommended review exercise based on attempt history |
 | `:CadenceList [topic]` | List available exercises, optionally filtered by topic |
 | `:CadenceCurriculum` | Show curriculum topics, prerequisites, completion, and skippable topics |
 | `:CadenceProgress` | Show attempt summary, skill proficiency, and weak areas |
 | `:CadenceInspect` | Inspect Neovim options, shadowed core keys, and semantic declarations |
-| `:CadenceDismiss` | Close the floating evaluation result window |
+| `:CadenceDismiss` | Close the standalone evaluation result float |
 
 ## Configuration
 
-`plugin/cadence.lua` initializes Cadence with defaults on Neovim `>= 0.12`. Call `setup()` to customize options, load custom exercise files, or declare custom Lua callback mappings:
+`plugin/cadence.lua` initializes Cadence with defaults on Neovim `>= 0.12`. Call `setup()` to customize options, configure opt-in buffer-local practice keymaps, load custom exercises, or declare custom Lua callback mappings:
 
 ```lua
 require("cadence").setup({
   notify = true,
   ui = true,
+  layout = "current_window",
+  auto_check = true,
+  auto_check_debounce_ms = 200,
   persist = true,
   storage_path = nil,
+  keymaps = {
+    check = nil,
+    retry = nil,
+    hint = nil,
+    cancel = nil,
+  },
   exercise_files = { "/path/to/custom_exercises.lua" },
   exercises = {},
   semantic_mappings = {
@@ -67,7 +90,9 @@ require("cadence").setup({
 })
 ```
 
-- Cadence restores your window, buffer, cursor, and modified window-local options after every exercise, without modifying global registers.
+- Set `layout = "float"` if you also want direct `:CadenceStart` calls to open inside the dual-pane floating workspace.
+- Set `auto_check = false` if you prefer strictly manual submission (`:CadenceCheck` or an opt-in `keymaps.check`).
+- Cadence restores your window, buffer, cursor, quickfix list (when used), and modified window-local options after every exercise, without modifying global registers.
 - Undeclared Lua callback mappings cannot be inferred reliably by Neovim and are graded with `low` confidence (`inconclusive` for operation correctness) rather than false failure. Declaring them in `semantic_mappings` enables adapted evaluation.
 
 ## Custom exercises
@@ -82,6 +107,10 @@ return {
   topic = "custom",
   evaluation_mode = "workflow",
   skills = { "search", "text_objects" },
+  hints = {
+    "Search forward with /old.",
+    "Replace the word with ciwnew<Esc>.",
+  },
   initial_state = {
     lines = { "keep line", "replace old text" },
     cursor = { 1, 0 },
@@ -107,7 +136,7 @@ nvim --headless --clean -u NONE -l tests/run_integration.lua
 ```
 
 - `tests/run_unit.lua` runs core and evaluation tests with `_G.vim = nil` to enforce Neovim independence.
-- `tests/run_integration.lua` verifies Neovim 0.12 observation APIs, buffer/state restoration, keymap compatibility, storage, and end-to-end flows.
+- `tests/run_integration.lua` verifies Neovim 0.12 observation APIs, dual-pane floating workspace, hybrid auto-check, buffer/state restoration, keymap compatibility, storage, and end-to-end flows.
 
 ## Documentation
 
