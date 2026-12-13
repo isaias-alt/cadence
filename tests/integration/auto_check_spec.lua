@@ -179,4 +179,83 @@ describe("hybrid auto-check and opt-in buffer keymaps E2E", function()
 
     cadence.close()
   end)
+
+  it("auto-checks marks-and-jumps in an interactive UI-attached Neovim loop without SafeState timer starvation", function()
+    local chan = vim.fn.jobstart({ "nvim", "--embed", "--clean", "-u", "NONE" }, { rpc = true })
+    assert.truthy(chan > 0)
+
+    local ok_test, test_err = pcall(function()
+      vim.rpcrequest(chan, "nvim_ui_attach", 100, 30, {})
+      vim.rpcrequest(chan, "nvim_command", "set rtp+=.")
+      vim.rpcrequest(
+        chan,
+        "nvim_exec_lua",
+        [[
+          local c = require("cadence")
+          c.setup({ notify = false, ui = true, persist = false, auto_check = true, auto_check_debounce_ms = 120 })
+          c.open()
+          c.start("mark-set-and-jump")
+          local t = vim.uv.new_timer()
+          _G._cadence_redraw_timer = t
+          t:start(20, 20, vim.schedule_wrap(function()
+            vim.cmd("redraw")
+          end))
+        ]],
+        {}
+      )
+
+      for _, k in ipairs({ "m", "a", "G", "'", "a" }) do
+        vim.rpcrequest(chan, "nvim_input", k)
+        vim.wait(40, function()
+          return false
+        end, 10)
+      end
+
+      local mark_done = vim.wait(600, function()
+        return vim.rpcrequest(chan, "nvim_exec_lua", "return require('cadence').hub_mode()", {}) == "result"
+      end, 20)
+      assert.truthy(mark_done)
+      assert.equal(
+        vim.rpcrequest(chan, "nvim_exec_lua", "return require('cadence').last_result().status", {}),
+        "successful"
+      )
+
+      vim.rpcrequest(chan, "nvim_exec_lua", "require('cadence').start('jump-back-ctrl-o')", {})
+      for _, k in ipairs({ "G", "<C-o>" }) do
+        vim.rpcrequest(chan, "nvim_input", k)
+        vim.wait(40, function()
+          return false
+        end, 10)
+      end
+
+      local jump_done = vim.wait(600, function()
+        return vim.rpcrequest(chan, "nvim_exec_lua", "return require('cadence').hub_mode()", {}) == "result"
+      end, 20)
+      assert.truthy(jump_done)
+      assert.equal(
+        vim.rpcrequest(chan, "nvim_exec_lua", "return require('cadence').last_result().status", {}),
+        "successful"
+      )
+
+      vim.rpcrequest(chan, "nvim_exec_lua", "require('cadence').start('native-fold-close-zc')", {})
+      for _, k in ipairs({ "z", "c" }) do
+        vim.rpcrequest(chan, "nvim_input", k)
+        vim.wait(40, function()
+          return false
+        end, 10)
+      end
+
+      local fold_done = vim.wait(600, function()
+        return vim.rpcrequest(chan, "nvim_exec_lua", "return require('cadence').hub_mode()", {}) == "result"
+      end, 20)
+      assert.truthy(fold_done)
+      assert.equal(
+        vim.rpcrequest(chan, "nvim_exec_lua", "return require('cadence').last_result().status", {}),
+        "successful"
+      )
+    end)
+
+    pcall(vim.fn.jobstop, chan)
+    assert.truthy(ok_test, tostring(test_err))
+  end)
 end)

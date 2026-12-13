@@ -76,7 +76,7 @@ function M.new(opts)
       end,
     })
 
-    vim.api.nvim_create_autocmd({ "ModeChanged", "SafeState" }, {
+    vim.api.nvim_create_autocmd("ModeChanged", {
       group = aug,
       callback = function()
         if not active or vim.api.nvim_get_current_buf() ~= buf then
