@@ -46,12 +46,17 @@ function M.new(opts)
   local saved_env = nil
   local exercise_buf = nil
   local exercise_win = nil
+  local target_win = opts.target_win or nil
   local ignore_keymaps = opts.ignore_keymaps or {}
 
   local adapter = {}
 
   function adapter.set_ignore_keymaps(map_set)
     ignore_keymaps = map_set or {}
+  end
+
+  function adapter.set_target_win(win)
+    target_win = win
   end
 
   function adapter.inspect_conflicts(relevant_keys)
@@ -68,8 +73,13 @@ function M.new(opts)
       return false, version_err
     end
 
-    local win = vim.api.nvim_get_current_win()
-    local prev_buf = vim.api.nvim_get_current_buf()
+    local win = (target_win and vim.api.nvim_win_is_valid(target_win))
+      and target_win
+      or vim.api.nvim_get_current_win()
+    if vim.api.nvim_get_current_win() ~= win then
+      vim.api.nvim_set_current_win(win)
+    end
+    local prev_buf = vim.api.nvim_win_get_buf(win)
     local prev_cursor = vim.api.nvim_win_get_cursor(win)
     local prev_win_options = snapshot_win_options(win)
 
@@ -79,6 +89,7 @@ function M.new(opts)
       prev_cursor = prev_cursor,
       win_options = prev_win_options,
       quickfix = nil,
+      switchbuf = nil,
     }
 
     local buf = vim.api.nvim_create_buf(false, true)
@@ -110,6 +121,8 @@ function M.new(opts)
 
     if exercise.initial_state.quickfix and #exercise.initial_state.quickfix > 0 then
       saved_env.quickfix = vim.fn.getqflist({ all = 1 })
+      saved_env.switchbuf = vim.api.nvim_get_option_value("switchbuf", {})
+      vim.api.nvim_set_option_value("switchbuf", "useopen", {})
       local qf_items = {}
       for _, item in ipairs(exercise.initial_state.quickfix) do
         table.insert(qf_items, {
@@ -174,6 +187,9 @@ function M.new(opts)
         items = env.quickfix.items or {},
         idx = env.quickfix.idx or 1,
       })
+      if env.switchbuf ~= nil then
+        pcall(vim.api.nvim_set_option_value, "switchbuf", env.switchbuf, {})
+      end
     end
 
     if buf and vim.api.nvim_buf_is_valid(buf) then
