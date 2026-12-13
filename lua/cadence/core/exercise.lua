@@ -462,6 +462,15 @@ function M.validate(definition)
     table.insert(errors, "evaluation_mode must be 'outcome', 'skill', or 'workflow'")
   end
 
+  local pack = nil
+  if definition.pack ~= nil then
+    if not is_non_empty_string(definition.pack) then
+      table.insert(errors, "pack must be a non-empty string")
+    else
+      pack = definition.pack
+    end
+  end
+
   local stage = definition.stage or "native"
   if not VALID_STAGES[stage] then
     table.insert(errors, "stage must be native, user_config, automation, or custom")
@@ -689,6 +698,7 @@ function M.validate(definition)
     id = definition.id,
     title = definition.title,
     description = definition.description or "",
+    pack = pack,
     stage = stage,
     topic = topic,
     kind = kind,

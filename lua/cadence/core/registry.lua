@@ -18,6 +18,9 @@ local function matches_filter(ex, filter)
   if filter.topic and ex.topic ~= filter.topic then
     return false
   end
+  if filter.pack and ex.pack ~= filter.pack then
+    return false
+  end
   if filter.stage and ex.stage ~= filter.stage then
     return false
   end
