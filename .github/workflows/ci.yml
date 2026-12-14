@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Neovim stable (>= 0.12)
+        shell: bash
+        run: |
+          set -euo pipefail
+          OS_NAME="$(uname -s)"
+          ARCH_NAME="$(uname -m)"
+          case "${OS_NAME}:${ARCH_NAME}" in
+            Linux:x86_64)
+              ASSET="nvim-linux-x86_64.tar.gz"
+              DIR="nvim-linux-x86_64"
+              ;;
+            Linux:aarch64|Linux:arm64)
+              ASSET="nvim-linux-arm64.tar.gz"
+              DIR="nvim-linux-arm64"
+              ;;
+            Darwin:arm64)
+              ASSET="nvim-macos-arm64.tar.gz"
+              DIR="nvim-macos-arm64"
+              ;;
+            Darwin:x86_64)
+              ASSET="nvim-macos-x86_64.tar.gz"
+              DIR="nvim-macos-x86_64"
+              ;;
+            *)
+              echo "Unsupported runner platform: ${OS_NAME}:${ARCH_NAME}" >&2
+              exit 1
+              ;;
+          esac
+          mkdir -p "$HOME/.local/nvim"
+          curl -fsSL "https://github.com/neovim/neovim/releases/download/stable/${ASSET}" -o "/tmp/${ASSET}"
+          tar -xzf "/tmp/${ASSET}" -C "$HOME/.local/nvim"
+          rm -f "/tmp/${ASSET}"
+          echo "$HOME/.local/nvim/${DIR}/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Neovim version
+        run: nvim --version
+
+      - name: Check CLI POSIX shell syntax
+        run: sh -n bin/cadence
+
+      - name: Run pure-Lua unit tests (_G.vim == nil)
+        run: nvim -l tests/run_unit.lua
+
+      - name: Run headless Neovim integration tests
+        run: nvim --headless --clean -u NONE -l tests/run_integration.lua
+
+      - name: Verify plugin autoload commands
+        run: |
+          nvim --headless --clean --cmd "set rtp+=." \
+            -c "lua if vim.v.errmsg ~= '' then io.stderr:write(vim.v.errmsg .. '\n'); os.exit(1) end; for _, c in ipairs({':Cadence',':CadenceStart',':CadenceCheck',':CadenceCancel',':CadenceRetry',':CadenceHint',':CadenceNext',':CadencePick',':CadenceReview',':CadenceList',':CadencePacks',':CadenceLoadPack',':CadenceCurriculum',':CadenceProgress',':CadenceResetProgress',':CadenceInspect',':CadenceDismiss'}) do if vim.fn.exists(c) ~= 2 then io.stderr:write('missing command: ' .. c .. '\n'); os.exit(1) end end" \
+            -c "qa!"
+
+      - name: Validate built-in exercises via standalone CLI
+        run: ./bin/cadence validate exercises/core/*.lua
+
+      - name: Check AGENTS.md Lua comment policy
+        run: |
+          nvim --clean -l - <<'EOF'
+          local roots = { "lua", "plugin", "exercises", "tests" }
+          local bad = {}
+          for _, root in ipairs(roots) do
+            for _, file in ipairs(vim.fn.globpath(root, "**/*.lua", false, true)) do
+              local lnum = 0
+              for line in io.lines(file) do
+                lnum = lnum + 1
+                if line:match("^%s*%-%-") and not line:match("^%s*%-%-%s*TODO:") and not line:match("^%s*%-%-%s*FIXME:") and not line:match("^%s*%-%-%s*NOTE:") then
+                  table.insert(bad, string.format("%s:%d: %s", file, lnum, line))
+                end
+              end
+            end
+          end
+          if #bad > 0 then
+            io.stderr:write("Disallowed Lua comments found:\n" .. table.concat(bad, "\n") .. "\n")
+            os.exit(1)
+          end
+          EOF
