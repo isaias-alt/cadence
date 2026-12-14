@@ -29,29 +29,9 @@ require("cadence").setup({
 })
 ```
 
-### Standalone CLI
-
-```bash
-git clone https://github.com/isaias-alt/cadence.git
-ln -s "$(pwd)/cadence/bin/cadence" /usr/local/bin/cadence
-```
-
 After installing in Neovim, run `:checkhealth cadence` to verify your setup and `:help cadence` for full in-editor documentation.
 
 ## Quick start
-
-### Standalone CLI
-
-Run Cadence directly from any terminal (requires **Neovim >= 0.12**; optionally symlink `bin/cadence` onto your `PATH`):
-
-```bash
-./bin/cadence                  # Open interactive workspace (isolated clean Neovim)
-./bin/cadence --user-config    # Open with your own Neovim configuration
-./bin/cadence start delete-word-dw
-./bin/cadence progress
-```
-
-### Inside Neovim
 
 1. Open the interactive dual-pane workspace from any Neovim session:
 
@@ -79,30 +59,6 @@ Exercises and workspace hints use standard Vim key notation:
 | `<Space>` | `Space` | Spacebar |
 
 > Note: In most terminals and Neovim configs, `<C-i>` and `<Tab>` share the same keycode (`0x09`). If `<C-i>` does not jump forward during exercises, check `:verbose nmap <Tab>` or `:CadenceInspect`.
-
-## Standalone CLI
-
-`bin/cadence` shares the same core engine, built-in exercises, and `progress.json` store as the Neovim plugin. Non-interactive subcommands run fast via `nvim --clean -l`, while interactive sessions launch an isolated Neovim workspace and exit cleanly when you press `q`:
-
-| Command | Mode | Action |
-| --- | --- | --- |
-| `cadence [open [tab]]` | Interactive | Open the dual-pane workspace (`exercises`, `curriculum`, `progress`, `environment`) |
-| `cadence start [id]` | Interactive | Start a specific exercise (or next recommended exercise) |
-| `cadence review` | Interactive | Start a recommended review exercise based on attempt history |
-| `cadence list [topic]` | CLI | List exercises with completion badges (supports `--json`) |
-| `cadence packs` | CLI | List loaded external exercise packs (supports `--json`) |
-| `cadence curriculum` | CLI | Show topics, prerequisites, and completion (supports `--json`) |
-| `cadence progress` | CLI | Show attempt counts, skill proficiency, and weak areas (supports `--json`) |
-| `cadence validate <path...>` | CLI | Validate custom exercise files or pack directories (supports `--json`) |
-| `cadence reset-progress --yes` | CLI | Delete stored progress history |
-
-Flags: `--storage <path>`, `--exercises <path>` (repeatable), `--pack <path>` (repeatable), `--user-config`, `--no-auto-check`, `--json`, `-y`/`--yes`, `-h`/`--help`, `-v`/`--version`.
-
-To install globally on `PATH`:
-
-```bash
-ln -s "$(pwd)/bin/cadence" /usr/local/bin/cadence
-```
 
 ## Workspace shortcuts
 
@@ -232,7 +188,7 @@ return {
 ```
 
 - Load in Neovim via `setup({ exercise_packs = { "/path/to/pack" } })` or at runtime with `:CadenceLoadPack /path/to/pack`.
-- Load or validate from the CLI via `cadence --pack /path/to/pack`, `cadence packs --pack /path/to/pack`, and `cadence validate /path/to/pack`.
+- Validate a pack or custom exercise file with `nvim --clean -l scripts/validate.lua /path/to/pack`.
 - Relative paths inside `pack.lua` are restricted to the pack directory (`..` and absolute paths are rejected).
 
 ## Testing
@@ -240,6 +196,7 @@ return {
 ```bash
 nvim -l tests/run_unit.lua
 nvim --headless --clean -u NONE -l tests/run_integration.lua
+nvim --clean -l scripts/validate.lua exercises/core/*.lua
 ```
 
 To try a local checkout inside Neovim without installing:

@@ -33,10 +33,15 @@ Cadence should be divided into four primary layers.
 
 Responsible for interaction with the user.
 
-Implemented interfaces:
+Implemented interface:
 
 - Neovim plugin (`lua/cadence/interface/neovim/`).
-- Standalone CLI (`bin/cadence`, `lua/cadence/interface/cli/`), driving non-interactive commands via `nvim --clean -l` and interactive sessions via isolated Neovim while sharing the core, exercises, and progress store.
+
+Validation helper for CI and contributors:
+
+- `scripts/validate.lua` (run with `nvim --clean -l scripts/validate.lua`).
+
+Future interfaces (including a standalone CLI) can attach to the same editor-independent core layer without modifying learning or evaluation logic.
 
 The interface must not own curriculum rules, exercise definitions, or scoring logic.
 

@@ -123,9 +123,7 @@ local function add_line(lines, highlights, text, hl_group)
   end
 end
 
-function M.new(cadence, hub_opts)
-  hub_opts = hub_opts or {}
-  local on_close_callback = hub_opts.on_close
+function M.new(cadence)
   local ws = nil
   local menu_buf = nil
   local result_buf = nil
@@ -139,7 +137,6 @@ function M.new(cadence, hub_opts)
   local last_exercise_id = nil
   local last_live_status_text = nil
   local closing_workspace = false
-  local suppress_on_close = false
 
   local hub = {}
 
@@ -756,9 +753,6 @@ function M.new(cadence, hub_opts)
           menu_buf = nil
           result_buf = nil
           closing_workspace = false
-          if not suppress_on_close and type(on_close_callback) == "function" then
-            pcall(on_close_callback)
-          end
         end,
       })
     end
@@ -1107,21 +1101,11 @@ function M.new(cadence, hub_opts)
     end
   end
 
-  function hub:close(close_opts)
-    local prev_suppress = suppress_on_close
-    if close_opts and close_opts.silent == true then
-      suppress_on_close = true
-    end
-    local ok = true
-    local err = nil
+  function hub:close()
     if ws and ws:is_open() then
-      ok, err = pcall(ws.close, ws)
+      ws:close()
     else
       mode = "closed"
-    end
-    suppress_on_close = prev_suppress
-    if not ok then
-      error(err, 0)
     end
   end
 

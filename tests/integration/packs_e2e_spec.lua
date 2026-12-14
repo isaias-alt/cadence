@@ -4,19 +4,20 @@ local it = runner.it
 local assert = runner.assert
 
 local cadence = require("cadence")
-local interactive = require("cadence.interface.cli.interactive")
 
 local function feed(keys)
   local tc = vim.api.nvim_replace_termcodes(keys, true, false, true)
   vim.api.nvim_feedkeys(tc, "mtx", false)
 end
 
-local function run_cli(args)
-  local cmd = { "./bin/cadence" }
+local function run_validator(args, opts)
+  opts = opts or {}
+  local script = opts.script or "scripts/validate.lua"
+  local cmd = { "nvim", "--clean", "-l", script }
   for _, a in ipairs(args) do
     table.insert(cmd, a)
   end
-  local result = vim.system(cmd, { text = true }):wait()
+  local result = vim.system(cmd, { text = true, cwd = opts.cwd }):wait()
   return result.code, result.stdout or "", result.stderr or ""
 end
 
@@ -27,7 +28,7 @@ local function write_file(path, content)
   f:close()
 end
 
-describe("exercise packs plugin and CLI E2E", function()
+describe("exercise packs plugin and validator script E2E", function()
   it("loads manifest and plain-directory packs via setup(), :CadenceLoadPack, and :CadencePacks", function()
     local root = vim.fn.tempname() .. "_packs_e2e"
     local manifest_dir = root .. "/manifest-pack"
@@ -132,43 +133,45 @@ return {
       assert.truthy(chk_ok2)
       assert.equal(res2.status, "successful")
 
-      local c_packs, out_packs = run_cli({ "packs", "--pack", manifest_dir, "--pack", plain_dir, "--json" })
-      assert.equal(c_packs, 0)
-      local dec_packs = vim.json.decode(out_packs)
-      assert.equal(dec_packs.count, 2)
+      local c_core, out_core = run_validator({})
+      assert.equal(c_core, 0)
+      assert.truthy(out_core:find("OK   core", 1, true) ~= nil)
 
-      local c_val, out_val = run_cli({ "validate", manifest_dir, plain_dir, "--json" })
+      local c_subdir, out_subdir = run_validator({}, { script = "validate.lua", cwd = "scripts" })
+      assert.equal(c_subdir, 0)
+      assert.truthy(out_subdir:find("OK   core", 1, true) ~= nil)
+
+      local c_val, out_val = run_validator({ manifest_dir, plain_dir })
       assert.equal(c_val, 0)
-      local dec_val = vim.json.decode(out_val)
-      assert.equal(dec_val.valid, true)
-      assert.equal(#dec_val.files, 2)
-      assert.equal(dec_val.files[1].kind, "pack")
-      assert.equal(dec_val.files[2].kind, "pack")
+      assert.truthy(out_val:find("pack manifest-pack, 1 exercises", 1, true) ~= nil)
+      assert.truthy(out_val:find("pack plain pack, 1 exercises", 1, true) ~= nil)
 
-      local c_list, out_list = run_cli({ "list", "pack-drills", "--pack", manifest_dir, "--json" })
-      assert.equal(c_list, 0)
-      local dec_list = vim.json.decode(out_list)
-      assert.equal(dec_list.count, 1)
-      assert.equal(dec_list.exercises[1].id, "mpack-dw")
+      local c_file, out_file = run_validator({ manifest_dir .. "/exercises/drills.lua" })
+      assert.equal(c_file, 0)
+      assert.truthy(out_file:find("(1 exercises)", 1, true) ~= nil)
 
-      local tmp_storage = root .. "/progress.json"
-      local boot_ok, boot_err = interactive.boot({
-        exit_on_close = false,
-        plan = {
-          action = "start",
-          target = "mpack-dw",
-          auto_check = false,
-          storage = tmp_storage,
-          exercise_files = {},
-          packs = { manifest_dir },
-        },
-      })
-      assert.truthy(boot_ok, tostring(boot_err))
-      feed("dw")
-      local chk_ok3, res3 = cadence.check()
-      assert.truthy(chk_ok3)
-      assert.equal(res3.status, "successful")
-      cadence.close()
+      local c_dup, _, err_dup = run_validator({ manifest_dir, manifest_dir .. "/exercises/drills.lua" })
+      assert.equal(c_dup, 1)
+      assert.truthy(err_dup:find("duplicate", 1, true) ~= nil)
+
+      local invalid_file = root .. "/bad_exercise.lua"
+      write_file(invalid_file, "return { id = '' }\n")
+      local c_bad, _, err_bad = run_validator({ invalid_file })
+      assert.equal(c_bad, 1)
+      assert.truthy(err_bad:find("FAIL", 1, true) ~= nil)
+
+      local missing_id_file = root .. "/missing_id.lua"
+      write_file(missing_id_file, "return { title = 'Missing ID' }\n")
+      local c_missing, _, err_missing = run_validator({ missing_id_file })
+      assert.equal(c_missing, 1)
+      assert.truthy(err_missing:find("FAIL", 1, true) ~= nil)
+
+      local empty_file = root .. "/empty.lua"
+      write_file(empty_file, "return {}\n")
+      local c_empty, _, err_empty = run_validator({ empty_file })
+      assert.equal(c_empty, 1)
+      assert.truthy(err_empty:find("FAIL", 1, true) ~= nil)
+
       cadence.reset()
     end)
 

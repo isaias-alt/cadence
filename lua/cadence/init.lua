@@ -27,7 +27,6 @@ local auto_check_enabled = true
 local auto_check_debounce_ms = 200
 local configured_keymaps = {}
 local on_result_callback = nil
-local on_hub_close_callback = nil
 local adapter = nil
 local session = nil
 local registry = nil
@@ -37,7 +36,6 @@ local auto_watcher = nil
 local hub = nil
 local resume_hub_after_tab = false
 local configured_semantic_mappings = {}
-local configured_pack_paths = {}
 local loaded_packs = {}
 
 local function record_pack_meta_into(list, meta)
@@ -205,13 +203,7 @@ function M.open(opts)
     return false, init_err
   end
   if not hub then
-    hub = hub_mod.new(M, {
-      on_close = function()
-        if on_hub_close_callback then
-          on_hub_close_callback()
-        end
-      end,
-    })
+    hub = hub_mod.new(M)
   end
   return hub:open(opts)
 end
@@ -230,13 +222,7 @@ function M.setup(opts)
     return false, version_err
   end
 
-  local preserve_user_config = opts.preserve_user_config == true
-  local next_keymaps = {}
-  if type(opts.keymaps) == "table" then
-    next_keymaps = opts.keymaps
-  elseif preserve_user_config then
-    next_keymaps = configured_keymaps
-  end
+  local next_keymaps = type(opts.keymaps) == "table" and opts.keymaps or {}
 
   local next_registry = registry_mod.new()
   local next_loaded_packs = {}
@@ -254,14 +240,6 @@ function M.setup(opts)
 
   local next_pack_paths = {}
   local seen_pack_paths = {}
-  if preserve_user_config then
-    for _, p in ipairs(configured_pack_paths or {}) do
-      if not seen_pack_paths[p] then
-        seen_pack_paths[p] = true
-        table.insert(next_pack_paths, p)
-      end
-    end
-  end
   if type(opts.exercise_packs) == "table" then
     for _, p in ipairs(opts.exercise_packs) do
       if not seen_pack_paths[p] then
@@ -305,7 +283,7 @@ function M.setup(opts)
     end
   end
 
-  local next_semantic = preserve_user_config and configured_semantic_mappings or {}
+  local next_semantic = {}
   if opts.semantic_mappings ~= nil then
     if type(opts.semantic_mappings) ~= "table" then
       return false, "semantic_mappings must be a list"
@@ -331,9 +309,8 @@ function M.setup(opts)
   end
 
   stop_auto_watcher()
-  on_hub_close_callback = nil
   if hub and hub:is_open() then
-    hub:close({ silent = true })
+    hub:close()
   end
   if session and session:status() == "active" then
     session:cancel()
@@ -348,10 +325,8 @@ function M.setup(opts)
   auto_check_debounce_ms = type(opts.auto_check_debounce_ms) == "number" and opts.auto_check_debounce_ms or 200
   configured_keymaps = next_keymaps
   on_result_callback = type(opts.on_result) == "function" and opts.on_result or nil
-  on_hub_close_callback = type(opts.on_hub_close) == "function" and opts.on_hub_close or nil
   registry = next_registry
   loaded_packs = next_loaded_packs
-  configured_pack_paths = next_pack_paths
   configured_semantic_mappings = next_semantic
 
   adapter = adapter_mod.new({
@@ -367,13 +342,7 @@ function M.setup(opts)
   end
   progress = progress_mod.new(store)
   curriculum = curriculum_mod.new(registry, progress)
-  hub = hub_mod.new(M, {
-    on_close = function()
-      if on_hub_close_callback then
-        on_hub_close_callback()
-      end
-    end,
-  })
+  hub = hub_mod.new(M)
   initialized = true
 
   if opts.register_commands ~= false then
@@ -405,16 +374,6 @@ function M.load_pack(path, opts)
     return false, reg_err
   end
   record_pack_meta(pack_or_err.meta)
-  local tracked = false
-  for _, p in ipairs(configured_pack_paths) do
-    if p == path then
-      tracked = true
-      break
-    end
-  end
-  if not tracked then
-    table.insert(configured_pack_paths, path)
-  end
   if hub and hub:is_open() and hub:mode() == "menu" then
     hub:show_menu()
   end
@@ -729,9 +688,8 @@ end
 
 function M.reset()
   stop_auto_watcher()
-  on_hub_close_callback = nil
   if hub and hub:is_open() then
-    hub:close({ silent = true })
+    hub:close()
   end
   if session and session:status() == "active" then
     session:cancel()
@@ -745,7 +703,6 @@ function M.reset()
   auto_check_debounce_ms = 200
   configured_keymaps = {}
   on_result_callback = nil
-  on_hub_close_callback = nil
   adapter = nil
   session = nil
   registry = nil
@@ -755,7 +712,6 @@ function M.reset()
   hub = nil
   resume_hub_after_tab = false
   configured_semantic_mappings = {}
-  configured_pack_paths = {}
   loaded_packs = {}
 end
 

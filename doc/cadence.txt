@@ -13,10 +13,9 @@ CONTENTS                                                    *cadence-contents*
     4. Workspace Shortcuts .............................. |cadence-workspace|
     5. Commands ......................................... |cadence-commands|
     6. Configuration .................................... |cadence-config|
-    7. Standalone CLI ................................... |cadence-cli|
-    8. Exercise Packs ................................... |cadence-packs|
-    9. Custom Exercises ................................. |cadence-custom|
-   10. Healthcheck ...................................... |cadence-health|
+    7. Exercise Packs ................................... |cadence-packs|
+    8. Custom Exercises ................................. |cadence-custom|
+    9. Healthcheck ...................................... |cadence-health|
 
 ==============================================================================
 1. INTRODUCTION                                                *cadence-intro*
@@ -204,40 +203,7 @@ Key options:
   that Neovim cannot semantically introspect automatically.
 
 ==============================================================================
-7. STANDALONE CLI                                                *cadence-cli*
-
-`bin/cadence` provides a standalone terminal interface sharing the same core
-engine, built-in exercises, and `progress.json` store.
-
-Interactive commands (launches isolated `nvim --clean` by default): >sh
-
-    cadence                      # Open workspace
-    cadence open [tab]           # Open specific tab
-    cadence start [id]           # Start exercise (or next recommended)
-    cadence review               # Start recommended review exercise
-<
-
-Non-interactive commands (fast execution via `nvim --clean -l`): >sh
-
-    cadence list [topic]         # List exercises (--json supported)
-    cadence packs                # List loaded packs (--json supported)
-    cadence curriculum           # Show curriculum overview (--json)
-    cadence progress             # Show progress & weak areas (--json)
-    cadence validate <path...>   # Validate exercise files or packs (--json)
-    cadence reset-progress --yes # Clear stored progress
-<
-
-Common flags:
-  `--storage <path>`     Override `progress.json` path
-  `--exercises <path>`   Load custom exercise Lua file (repeatable)
-  `--pack <path>`        Load exercise pack dir or `pack.lua` (repeatable)
-  `--user-config`        Use your Neovim config instead of `--clean`
-  `--no-auto-check`      Disable hybrid auto-check in interactive mode
-  `--json`               Machine-readable JSON output
-  `-y`, `--yes`          Confirm destructive commands
-
-==============================================================================
-8. EXERCISE PACKS                                              *cadence-packs*
+7. EXERCISE PACKS                                              *cadence-packs*
 
 An exercise pack is a directory containing either plain `*.lua` exercise files
 or a `pack.lua` manifest: >lua
@@ -260,9 +226,9 @@ absolute paths are rejected). Duplicate exercise IDs within a pack are
 rejected at load and validation time.
 
 ==============================================================================
-9. CUSTOM EXERCISES                                           *cadence-custom*
+8. CUSTOM EXERCISES                                           *cadence-custom*
 
-A custom exercise file returns a single exercise table or a list of tables: >lua
+A custom exercise file returns one exercise table or a list of tables: >lua
 
     return {
       id = "custom-search-replace",
@@ -289,7 +255,7 @@ A custom exercise file returns a single exercise table or a list of tables: >lua
 Supported `evaluation_mode` values: `"outcome"`, `"skill"`, `"workflow"`.
 
 ==============================================================================
-10. HEALTHCHECK                                               *cadence-health*
+9. HEALTHCHECK                                                *cadence-health*
 
 Run Neovim's built-in healthcheck for Cadence: >vim
 

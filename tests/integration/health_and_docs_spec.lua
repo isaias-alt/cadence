@@ -70,7 +70,6 @@ describe("healthcheck and vimdoc helptags", function()
       "cadence-keys",
       "cadence-commands",
       "cadence-config",
-      "cadence-cli",
       "cadence-packs",
       "cadence-health",
       ":Cadence",

@@ -17,8 +17,7 @@ nvim -c "set rtp+=. | runtime plugin/cadence.lua"
 ```bash
 nvim -l tests/run_unit.lua
 nvim --headless --clean -u NONE -l tests/run_integration.lua
-sh -n bin/cadence
-./bin/cadence validate exercises/core/*.lua
+nvim --clean -l scripts/validate.lua exercises/core/*.lua
 ```
 
 3. Make focused changes, add tests, and open a pull request.
@@ -28,7 +27,7 @@ sh -n bin/cadence
 | Area | Rule |
 | --- | --- |
 | Neovim target | Neovim `>= 0.12`, native APIs only, zero third-party plugin dependencies. |
-| Core isolation | `lua/cadence/core/`, `lua/cadence/evaluation/`, `lua/cadence/exercises/`, and `lua/cadence/interface/cli/{args,runner}.lua` must stay pure Lua (`_G.vim == nil`). |
+| Core isolation | `lua/cadence/core/`, `lua/cadence/evaluation/`, and `lua/cadence/exercises/` must stay pure Lua (`_G.vim == nil`). |
 | Keymap safety | Never overwrite user keymaps, impose global mappings, or mutate global registers. |
 | Lua comments | Do not write comments in Lua source files. Only `TODO:`, `FIXME:`, and `NOTE:` are allowed (enforced in CI; see [AGENTS.md](AGENTS.md)). |
 | State safety | Exercises must run in isolated scratch buffers/tabs and restore user editor state on exit. |
@@ -38,11 +37,11 @@ sh -n bin/cadence
 1. Add or update an exercise table under `exercises/core/` (or create a standalone pack directory with `pack.lua`).
 2. Verify all documented Ex command abbreviations against real Neovim (`vim.fn.fullcommand()`).
 3. Include `relevant_keys` for any Normal-mode key that user configs may shadow (for example `<C-i>` / `<Tab>`).
-4. Validate your exercise file or pack with the CLI:
+4. Validate your exercise file or pack with the validator script:
 
 ```bash
-./bin/cadence validate exercises/core/<topic>.lua
-./bin/cadence validate /path/to/my-pack
+nvim --clean -l scripts/validate.lua exercises/core/<topic>.lua
+nvim --clean -l scripts/validate.lua /path/to/my-pack
 ```
 
 5. Add an integration test in `tests/integration/` exercising the real keys end to end.
@@ -60,7 +59,6 @@ Use short `domain: message` commits:
 
 - [ ] `nvim -l tests/run_unit.lua` passes (`_G.vim == nil`)
 - [ ] `nvim --headless --clean -u NONE -l tests/run_integration.lua` passes
-- [ ] `./bin/cadence validate exercises/core/*.lua` passes
-- [ ] `sh -n bin/cadence` passes (if `bin/cadence` changed)
+- [ ] `nvim --clean -l scripts/validate.lua exercises/core/*.lua` passes
 - [ ] No disallowed comments in `.lua` files (`AGENTS.md` §6)
 - [ ] `README.md` and `doc/cadence.txt` updated for user-facing changes

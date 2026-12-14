@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a broken exercise, UI glitch, evaluation issue, or CLI error
+description: Report a broken exercise, UI glitch, evaluation issue, or plugin error
 title: "fix: "
 labels: ["bug"]
 body:
