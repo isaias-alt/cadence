@@ -4,6 +4,33 @@
 
 Cadence trains editing fluency through isolated interactive exercises, multi-signal evaluation, and adaptation to your real Neovim configuration. It requires **Neovim >= 0.12**, uses native Neovim APIs only, has zero third-party plugin dependencies, and never overwrites or imposes global keymaps.
 
+## Installation
+
+### `lazy.nvim`
+
+```lua
+{
+  "isaias-alt/cadence",
+  cmd = { "Cadence", "CadenceStart", "CadencePick", "CadenceReview" },
+  opts = {},
+}
+```
+
+### Native `vim.pack` (Neovim >= 0.12)
+
+```lua
+vim.pack.add({ "https://github.com/isaias-alt/cadence" })
+```
+
+### Standalone CLI
+
+```bash
+git clone https://github.com/isaias-alt/cadence.git
+ln -s "$(pwd)/cadence/bin/cadence" /usr/local/bin/cadence
+```
+
+After installing in Neovim, run `:checkhealth cadence` to verify your setup and `:help cadence` for full in-editor documentation.
+
 ## Quick start
 
 ### Standalone CLI
@@ -206,8 +233,14 @@ nvim --headless --clean -u NONE -l tests/run_integration.lua
 
 ## Documentation
 
+- Vimdoc manual: `:help cadence` ([doc/cadence.txt](doc/cadence.txt))
+- Healthcheck: `:checkhealth cadence`
 - [Product Specification](docs/PRODUCT.md)
 - [Curriculum](docs/CURRICULUM.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Evaluation](docs/EVALUATION.md)
 - [Development Guidelines](AGENTS.md)
+
+## License
+
+MIT ([LICENSE](LICENSE))
