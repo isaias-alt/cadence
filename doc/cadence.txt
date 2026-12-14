@@ -1,0 +1,284 @@
+*cadence.txt*   Interactive Vim and Neovim motions training platform
+
+Author: Lucas Casco
+License: MIT
+Requires: Neovim >= 0.12
+
+==============================================================================
+CONTENTS                                                    *cadence-contents*
+
+    1. Introduction ..................................... |cadence-intro|
+    2. Quick Start ...................................... |cadence-quickstart|
+    3. Workspace Shortcuts .............................. |cadence-workspace|
+    4. Commands ......................................... |cadence-commands|
+    5. Configuration .................................... |cadence-config|
+    6. Standalone CLI ................................... |cadence-cli|
+    7. Exercise Packs ................................... |cadence-packs|
+    8. Custom Exercises ................................. |cadence-custom|
+    9. Healthcheck ...................................... |cadence-health|
+
+==============================================================================
+1. INTRODUCTION                                                *cadence-intro*
+                                                                     *cadence*
+
+Cadence is an interactive Vim and Neovim learning platform that trains editing
+fluency through isolated exercises, multi-signal evaluation, and adaptation to
+your real Neovim configuration.
+
+Core guarantees:
+- Requires Neovim >= 0.12 and uses native Neovim APIs only.
+- Zero third-party plugin dependencies.
+- Never overwrites or imposes global user keymaps.
+- Restores your window, buffer, cursor, quickfix/location lists, tabs, and
+  local options after every exercise without mutating global registers.
+
+Built-in curriculum includes 77 interactive exercises across 23 topics:
+basic/word/line/document/character navigation, operators, text objects,
+insert entries, visual editing (character, line, Visual Block), search,
+replacement, registers, repeat/undo/redo, marks/jumps/change list, Ex
+commands, Neovim native folds/quickfix/location list/diagnostics/alternate
+buffers/splits/tabs, multi-concept challenges, and optional macros.
+
+==============================================================================
+2. QUICK START                                            *cadence-quickstart*
+
+Open the interactive dual-pane workspace inside Neovim: >vim
+
+    :Cadence
+<
+
+Navigate exercises with `j`/`k`, inspect live previews in the right pane, and
+press `<CR>` to start. When you reach the target state in Normal mode, hybrid
+auto-check evaluates automatically after ~200ms, or submit anytime with
+`:CadenceCheck`.
+
+==============================================================================
+3. WORKSPACE SHORTCUTS                                     *cadence-workspace*
+
+Local one-key shortcuts apply only inside Cadence's read-only Menu and Result
+panes (never inside your files or globally):
+
+Menu view:
+  `j` / `k`            Move selection
+  `<CR>`               Start or repeat selected exercise/topic
+  `1` `2` `3` `4`      Switch tabs (Exercises, Curriculum, Progress, Env)
+  `<Tab>`              Cycle tabs
+  `R`                  Start recommended review exercise
+  `X`                  Reset all progress (with confirmation)
+  `q` / `<Esc>`        Close Cadence and restore your window
+
+Result view:
+  `n` / `<CR>`         Start next exercise (or retry on failure)
+  `r`                  Retry the same exercise
+  `R`                  Start recommended review exercise
+  `m` / `<BS>`         Return to the Exercises menu
+  `q` / `<Esc>`        Close Cadence
+
+==============================================================================
+4. COMMANDS                                                 *cadence-commands*
+
+                                                                    *:Cadence*
+:Cadence [tab]
+    Open the dual-pane interactive workspace. Optional [tab]: `exercises`,
+    `curriculum`, `progress`, or `environment`.
+
+                                                                *:CadencePick*
+:CadencePick [topic]
+    Open native `vim.ui.select` exercise picker with completion badges.
+
+                                                               *:CadenceStart*
+:CadenceStart [id]
+    Start a specific exercise by ID (defaults to the first curriculum item).
+
+                                                               *:CadenceCheck*
+:CadenceCheck
+    Submit the active exercise for evaluation immediately.
+
+                                                               *:CadenceRetry*
+:CadenceRetry
+    Restart the active or most recent exercise.
+
+                                                                *:CadenceHint*
+:CadenceHint
+    Reveal the next progressive hint for the active exercise.
+
+                                                              *:CadenceCancel*
+:CadenceCancel
+    Cancel the active exercise and restore editor state.
+
+                                                                *:CadenceNext*
+:CadenceNext
+    Start the next exercise in curriculum order.
+
+                                                              *:CadenceReview*
+:CadenceReview
+    Start a recommended review exercise based on attempt history.
+
+                                                                *:CadenceList*
+:CadenceList [topic]
+    List available exercises, optionally filtered by topic.
+
+                                                               *:CadencePacks*
+:CadencePacks
+    List loaded external exercise packs.
+
+                                                            *:CadenceLoadPack*
+:CadenceLoadPack {path}
+    Load an exercise pack directory or `pack.lua` manifest at runtime.
+
+                                                          *:CadenceCurriculum*
+:CadenceCurriculum
+    Show curriculum topics, prerequisites, completion, and skippable topics.
+
+                                                            *:CadenceProgress*
+:CadenceProgress
+    Show attempt summary, skill proficiency, and weak areas.
+
+                                                       *:CadenceResetProgress*
+:CadenceResetProgress[!]
+    Delete all recorded progress history. Add `!` to skip confirmation.
+
+                                                             *:CadenceInspect*
+:CadenceInspect
+    Inspect Neovim options, shadowed core keys, and semantic declarations.
+
+                                                             *:CadenceDismiss*
+:CadenceDismiss
+    Close the standalone evaluation result floating window.
+
+==============================================================================
+5. CONFIGURATION                                              *cadence-config*
+
+`plugin/cadence.lua` initializes Cadence with defaults on Neovim >= 0.12.
+Customize options by calling `require("cadence").setup({...})`: >lua
+
+    require("cadence").setup({
+      notify = true,
+      ui = true,
+      layout = "current_window",
+      auto_check = true,
+      auto_check_debounce_ms = 200,
+      persist = true,
+      storage_path = nil,
+      keymaps = {
+        check = nil,
+        retry = nil,
+        hint = nil,
+        cancel = nil,
+      },
+      exercise_packs = {},
+      exercise_files = {},
+      exercises = {},
+      semantic_mappings = {},
+    })
+<
+
+Key options:
+- `layout`: `"current_window"` (default for `:CadenceStart`) or `"float"`
+  (opens `:CadenceStart` inside the dual-pane floating workspace).
+- `auto_check`: Enable (`true`) or disable (`false`) debounced passive
+  completion detection in Normal mode.
+- `keymaps`: Opt-in buffer-local Normal-mode mappings applied only inside
+  active exercise scratch buffers.
+- `exercise_packs`: List of pack directories or `pack.lua` manifest paths.
+- `semantic_mappings`: Explicit declarations for custom Lua callback mappings
+  that Neovim cannot semantically introspect automatically.
+
+==============================================================================
+6. STANDALONE CLI                                                *cadence-cli*
+
+`bin/cadence` provides a standalone terminal interface sharing the same core
+engine, built-in exercises, and `progress.json` store.
+
+Interactive commands (launches isolated `nvim --clean` by default): >sh
+
+    cadence                      # Open workspace
+    cadence open [tab]           # Open specific tab
+    cadence start [id]           # Start exercise (or next recommended)
+    cadence review               # Start recommended review exercise
+<
+
+Non-interactive commands (fast execution via `nvim --clean -l`): >sh
+
+    cadence list [topic]         # List exercises (--json supported)
+    cadence packs                # List loaded packs (--json supported)
+    cadence curriculum           # Show curriculum overview (--json)
+    cadence progress             # Show progress & weak areas (--json)
+    cadence validate <path...>   # Validate exercise files or packs (--json)
+    cadence reset-progress --yes # Clear stored progress
+<
+
+Common flags:
+  `--storage <path>`     Override `progress.json` path
+  `--exercises <path>`   Load custom exercise Lua file (repeatable)
+  `--pack <path>`        Load exercise pack dir or `pack.lua` (repeatable)
+  `--user-config`        Use your Neovim config instead of `--clean`
+  `--no-auto-check`      Disable hybrid auto-check in interactive mode
+  `--json`               Machine-readable JSON output
+  `-y`, `--yes`          Confirm destructive commands
+
+==============================================================================
+7. EXERCISE PACKS                                              *cadence-packs*
+
+An exercise pack is a directory containing either plain `*.lua` exercise files
+or a `pack.lua` manifest: >lua
+
+    return {
+      id = "refactoring-drills",
+      name = "Refactoring Drills",
+      version = "1.0.0",
+      description = "Real-world text refactoring exercises",
+      author = "community",
+      exercises = {
+        "exercises/args.lua",
+        "exercises/blocks.lua",
+      },
+    }
+<
+
+Relative paths in `pack.lua` are restricted to the pack directory (`..` and
+absolute paths are rejected). Duplicate exercise IDs within a pack are
+rejected at load and validation time.
+
+==============================================================================
+8. CUSTOM EXERCISES                                           *cadence-custom*
+
+A custom exercise file returns a single exercise table or a list of tables: >lua
+
+    return {
+      id = "custom-search-replace",
+      title = "Search and replace word",
+      description = "Search for 'old' with /old and replace with ciw.",
+      topic = "custom",
+      evaluation_mode = "workflow",
+      skills = { "search", "text_objects" },
+      initial_state = {
+        lines = { "keep line", "replace old text" },
+        cursor = { 1, 0 },
+      },
+      target_state = {
+        lines = { "keep line", "replace new text" },
+        mode = "n",
+      },
+      expected_operations = {
+        { kind = "search", direction = "/", pattern = "old" },
+        { kind = "operator_text_object", operator = "c", text_object = "iw" },
+      },
+    }
+<
+
+Supported `evaluation_mode` values: `"outcome"`, `"skill"`, `"workflow"`.
+
+==============================================================================
+9. HEALTHCHECK                                                *cadence-health*
+
+Run Neovim's built-in healthcheck for Cadence: >vim
+
+    :checkhealth cadence
+<
+
+Checks Neovim >= 0.12 compatibility, built-in curriculum integrity, progress
+storage status, loaded external packs, and undeclared opaque keymap conflicts.
+
+==============================================================================
+vim:tw=78:ts=8:ft=help:norl:
