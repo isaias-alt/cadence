@@ -49,12 +49,13 @@ Built-in curriculum includes **77 interactive exercises across 23 topics**: basi
 | `cadence start [id]` | Interactive | Start a specific exercise (or next recommended exercise) |
 | `cadence review` | Interactive | Start a recommended review exercise based on attempt history |
 | `cadence list [topic]` | CLI | List exercises with completion badges (supports `--json`) |
+| `cadence packs` | CLI | List loaded external exercise packs (supports `--json`) |
 | `cadence curriculum` | CLI | Show topics, prerequisites, and completion (supports `--json`) |
 | `cadence progress` | CLI | Show attempt counts, skill proficiency, and weak areas (supports `--json`) |
-| `cadence validate <file...>` | CLI | Validate custom exercise Lua files (supports `--json`) |
+| `cadence validate <path...>` | CLI | Validate custom exercise files or pack directories (supports `--json`) |
 | `cadence reset-progress --yes` | CLI | Delete stored progress history |
 
-Flags: `--storage <path>`, `--exercises <path>` (repeatable), `--user-config`, `--no-auto-check`, `--json`, `-y`/`--yes`, `-h`/`--help`, `-v`/`--version`.
+Flags: `--storage <path>`, `--exercises <path>` (repeatable), `--pack <path>` (repeatable), `--user-config`, `--no-auto-check`, `--json`, `-y`/`--yes`, `-h`/`--help`, `-v`/`--version`.
 
 To install globally on `PATH`:
 
@@ -92,6 +93,8 @@ Local one-key actions apply only inside Cadence's read-only Menu and Result pane
 | `:CadenceNext` | Start the next exercise in curriculum order |
 | `:CadenceReview` | Start a recommended review exercise based on attempt history |
 | `:CadenceList [topic]` | List available exercises, optionally filtered by topic |
+| `:CadencePacks` | List loaded external exercise packs |
+| `:CadenceLoadPack <path>` | Load an exercise pack directory or `pack.lua` manifest at runtime |
 | `:CadenceCurriculum` | Show curriculum topics, prerequisites, completion, and skippable topics |
 | `:CadenceProgress` | Show attempt summary, skill proficiency, and weak areas |
 | `:CadenceResetProgress[!]` | Delete all recorded progress history (add `!` to skip confirmation) |
@@ -117,6 +120,7 @@ require("cadence").setup({
     hint = nil,
     cancel = nil,
   },
+  exercise_packs = { "/path/to/my-pack" },
   exercise_files = { "/path/to/custom_exercises.lua" },
   exercises = {},
   semantic_mappings = {
@@ -167,6 +171,28 @@ return {
 ```
 
 Supported `evaluation_mode` values: `outcome` (state only), `skill` (state + required operations in any order), and `workflow` (state + required operations in sequential order).
+
+## Exercise packs
+
+Share or import collections of exercises as a directory (either plain `*.lua` files or with a `pack.lua` manifest):
+
+```lua
+return {
+  id = "refactoring-drills",
+  name = "Refactoring Drills",
+  version = "1.0.0",
+  description = "Real-world text refactoring exercises",
+  author = "your-name",
+  exercises = {
+    "exercises/args.lua",
+    "exercises/blocks.lua",
+  },
+}
+```
+
+- Load in Neovim via `setup({ exercise_packs = { "/path/to/pack" } })` or at runtime with `:CadenceLoadPack /path/to/pack`.
+- Load or validate from the CLI via `cadence --pack /path/to/pack`, `cadence packs --pack /path/to/pack`, and `cadence validate /path/to/pack`.
+- Relative paths inside `pack.lua` are restricted to the pack directory (`..` and absolute paths are rejected).
 
 ## Testing
 
