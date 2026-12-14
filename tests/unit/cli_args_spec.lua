@@ -58,6 +58,13 @@ describe("interface.cli.args", function()
     assert.truthy(ok4)
     assert.equal(p4.command, "reset-progress")
     assert.equal(p4.flags.yes, true)
+
+    local ok5, p5 = cli_args.parse({ "packs", "--pack", "/tmp/p1", "--pack=/tmp/p2", "--json" })
+    assert.truthy(ok5)
+    assert.equal(p5.command, "packs")
+    assert.equal(p5.interactive, false)
+    assert.deep_equal(p5.flags.packs, { "/tmp/p1", "/tmp/p2" })
+    assert.equal(p5.flags.json, true)
   end)
 
   it("rejects unknown commands, unknown options, invalid tabs, and missing values", function()

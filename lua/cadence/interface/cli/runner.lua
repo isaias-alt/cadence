@@ -19,23 +19,48 @@ end
 
 local function load_state(parsed, deps)
   local registry = registry_mod.new()
+  local loaded_packs = {}
   local core_ok, core_defs = exercise_loader.load_core(deps.repo_root)
   if not core_ok then
-    return nil, nil, nil, core_defs
+    return nil, nil, nil, nil, core_defs
   end
   local reg_ok, reg_err = registry:register_many(core_defs)
   if not reg_ok then
-    return nil, nil, nil, reg_err
+    return nil, nil, nil, nil, reg_err
+  end
+
+  for _, pack_path in ipairs(parsed.flags.packs or {}) do
+    local pack_ok, pack_or_err = exercise_loader.load_pack(pack_path, {
+      list_lua_files = deps.list_lua_files,
+    })
+    if not pack_ok then
+      return nil, nil, nil, nil, pack_or_err
+    end
+    local extra_ok, extra_err = registry:register_many(pack_or_err.definitions, { replace = true })
+    if not extra_ok then
+      return nil, nil, nil, nil, extra_err
+    end
+    local replaced = false
+    for i, existing in ipairs(loaded_packs) do
+      if existing.id == pack_or_err.meta.id then
+        loaded_packs[i] = pack_or_err.meta
+        replaced = true
+        break
+      end
+    end
+    if not replaced then
+      table.insert(loaded_packs, pack_or_err.meta)
+    end
   end
 
   for _, path in ipairs(parsed.flags.exercise_files or {}) do
     local load_ok, defs_or_err = exercise_loader.load_file(path)
     if not load_ok then
-      return nil, nil, nil, defs_or_err
+      return nil, nil, nil, nil, defs_or_err
     end
     local extra_ok, extra_err = registry:register_many(defs_or_err, { replace = true })
     if not extra_ok then
-      return nil, nil, nil, extra_err
+      return nil, nil, nil, nil, extra_err
     end
   end
 
@@ -45,7 +70,7 @@ local function load_state(parsed, deps)
   end
   local progress = progress_mod.new(store)
   local curriculum = curriculum_mod.new(registry, progress)
-  return registry, progress, curriculum, nil
+  return registry, progress, curriculum, loaded_packs, nil
 end
 
 local function encode_json(value, deps)
@@ -181,16 +206,80 @@ local function run_progress(parsed, progress, deps)
   return 0, table.concat(lines, "\n"), ""
 end
 
+local function is_pack_target(path, deps)
+  local normalized = path:gsub("\\", "/"):gsub("/+$", "")
+  if normalized == "pack.lua" or normalized:sub(-9) == "/pack.lua" then
+    return true
+  end
+  if type(deps.is_dir) == "function" then
+    return deps.is_dir(normalized) == true
+  end
+  if type(_G.vim) == "table" and _G.vim.fn and type(_G.vim.fn.isdirectory) == "function" then
+    return _G.vim.fn.isdirectory(normalized) == 1
+  end
+  local manifest_handle = io.open(normalized .. "/pack.lua", "r")
+  if manifest_handle then
+    manifest_handle:close()
+    return true
+  end
+  return false
+end
+
+local function run_packs(parsed, loaded_packs, deps)
+  if parsed.flags.json then
+    return 0, encode_json({ count = #loaded_packs, packs = loaded_packs }, deps), ""
+  end
+
+  if #loaded_packs == 0 then
+    return 0, "No external packs loaded. Pass --pack <dir> to load an exercise pack.", ""
+  end
+
+  local lines = {}
+  for _, pack in ipairs(loaded_packs) do
+    local desc = (pack.description and pack.description ~= "") and (" - " .. pack.description) or ""
+    table.insert(
+      lines,
+      string.format("%-24s v%-8s %d exercises%s [%s]", pack.id, pack.version, pack.count, desc, pack.path)
+    )
+  end
+  return 0, table.concat(lines, "\n"), ""
+end
+
 local function run_validate(parsed, deps)
   local results = {}
   local all_valid = true
   local seen_ids = {}
 
   for _, path in ipairs(parsed.args) do
-    local load_ok, defs_or_err = exercise_loader.load_file(path)
+    local is_pack = is_pack_target(path, deps)
+    local load_ok = false
+    local defs_or_err = nil
+    local pack_meta = nil
+
+    if is_pack then
+      local pack_ok, pack_or_err = exercise_loader.load_pack(path, {
+        list_lua_files = deps.list_lua_files,
+      })
+      load_ok = pack_ok
+      if pack_ok then
+        defs_or_err = pack_or_err.definitions
+        pack_meta = pack_or_err.meta
+      else
+        defs_or_err = pack_or_err
+      end
+    else
+      load_ok, defs_or_err = exercise_loader.load_file(path)
+    end
+
     if not load_ok then
       all_valid = false
-      table.insert(results, { path = path, valid = false, count = 0, errors = { tostring(defs_or_err) } })
+      table.insert(results, {
+        path = path,
+        kind = is_pack and "pack" or "file",
+        valid = false,
+        count = 0,
+        errors = { tostring(defs_or_err) },
+      })
     else
       local file_errors = {}
       for idx, def in ipairs(defs_or_err) do
@@ -212,6 +301,8 @@ local function run_validate(parsed, deps)
       end
       table.insert(results, {
         path = path,
+        kind = is_pack and "pack" or "file",
+        pack_id = pack_meta and pack_meta.id or nil,
         valid = #file_errors == 0,
         count = #defs_or_err,
         errors = file_errors,
@@ -225,10 +316,11 @@ local function run_validate(parsed, deps)
 
   local lines = {}
   for _, item in ipairs(results) do
+    local label = item.pack_id and (item.path .. " [" .. item.pack_id .. "]") or item.path
     if item.valid then
-      table.insert(lines, string.format("OK   %s (%d exercises)", item.path, item.count))
+      table.insert(lines, string.format("OK   %s (%d exercises)", label, item.count))
     else
-      table.insert(lines, string.format("FAIL %s", item.path))
+      table.insert(lines, string.format("FAIL %s", label))
       for _, err in ipairs(item.errors) do
         table.insert(lines, "  - " .. err)
       end
@@ -250,7 +342,7 @@ end
 
 function M.prepare_interactive(parsed, deps)
   deps = deps or {}
-  local registry, progress, curriculum, load_err = load_state(parsed, deps)
+  local registry, progress, curriculum, _, load_err = load_state(parsed, deps)
   if load_err then
     return false, load_err
   end
@@ -287,6 +379,7 @@ function M.prepare_interactive(parsed, deps)
     auto_check = parsed.flags.auto_check ~= false,
     storage = parsed.flags.storage or "",
     exercise_files = parsed.flags.exercise_files or {},
+    packs = parsed.flags.packs or {},
   }
 end
 
@@ -319,13 +412,15 @@ function M.run(argv, deps)
     return 0, "", "", plan_or_err
   end
 
-  local registry, progress, curriculum, load_err = load_state(parsed, deps)
+  local registry, progress, curriculum, loaded_packs, load_err = load_state(parsed, deps)
   if load_err then
     return 1, "", "cadence: " .. tostring(load_err)
   end
 
   if parsed.command == "list" then
     return run_list(parsed, registry, progress, deps)
+  elseif parsed.command == "packs" then
+    return run_packs(parsed, loaded_packs, deps)
   elseif parsed.command == "curriculum" then
     return run_curriculum(parsed, curriculum, deps)
   elseif parsed.command == "progress" then

@@ -152,6 +152,14 @@ return {
     assert.falsy(ok_dup)
     assert.truthy(err_dup:find("duplicate exercise id", 1, true) ~= nil)
 
+    local ok_missing, err_missing = loader.load_pack(tmp_dir .. "/pack.lua", {
+      list_lua_files = function()
+        return { "a.lua" }, nil
+      end,
+    })
+    assert.falsy(ok_missing)
+    assert.truthy(err_missing:find("pack manifest not found", 1, true) ~= nil)
+
     os.execute("rm -rf " .. string.format("%q", tmp_dir))
   end)
 end)

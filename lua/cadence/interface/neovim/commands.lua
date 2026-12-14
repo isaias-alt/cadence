@@ -114,6 +114,21 @@ function M.format_curriculum(overview)
   return table.concat(lines, "\n")
 end
 
+function M.format_packs(packs)
+  if not packs or #packs == 0 then
+    return "Cadence packs: none loaded (pass exercise_packs in setup() or run :CadenceLoadPack <path>)."
+  end
+  local lines = { "Cadence packs:" }
+  for _, pack in ipairs(packs) do
+    local desc = (pack.description and pack.description ~= "") and (" - " .. pack.description) or ""
+    table.insert(
+      lines,
+      string.format("  %s v%s (%d exercises)%s [%s]", pack.id, pack.version, pack.count, desc, pack.path)
+    )
+  end
+  return table.concat(lines, "\n")
+end
+
 local function emit(cadence, message, level)
   if cadence.notifications_enabled() then
     vim.notify(message, level or vim.log.levels.INFO)
@@ -364,6 +379,34 @@ function M.register(cadence)
       return matches
     end,
     desc = "List available Cadence exercises",
+  })
+
+  vim.api.nvim_create_user_command("CadencePacks", function()
+    emit(cadence, M.format_packs(cadence.packs()), vim.log.levels.INFO)
+  end, {
+    nargs = 0,
+    force = true,
+    desc = "List loaded external Cadence exercise packs",
+  })
+
+  vim.api.nvim_create_user_command("CadenceLoadPack", function(opts)
+    local raw_path = (#opts.fargs == 1 and opts.fargs[1]) or opts.args
+    local expanded = vim.fn.expand(raw_path)
+    local ok, meta_or_err = cadence.load_pack(expanded)
+    if not ok then
+      emit(cadence, "Cadence: " .. tostring(meta_or_err), vim.log.levels.ERROR)
+      return
+    end
+    emit(
+      cadence,
+      string.format("Cadence: loaded pack '%s' (%d exercises).", meta_or_err.id, meta_or_err.count),
+      vim.log.levels.INFO
+    )
+  end, {
+    nargs = 1,
+    complete = "file",
+    force = true,
+    desc = "Load an external Cadence exercise pack directory or pack.lua",
   })
 end
 

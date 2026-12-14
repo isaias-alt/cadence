@@ -135,4 +135,54 @@ describe("interface.cli.runner", function()
     assert.equal(code_rev, 1)
     assert.truthy(err_rev:find("no review recommendations", 1, true) ~= nil)
   end)
+
+  it("loads and validates packs via --pack, packs command, and validate", function()
+    local tmp_dir = os.tmpname()
+    os.remove(tmp_dir)
+    assert.truthy(os.execute("mkdir -p " .. string.format("%q", tmp_dir)))
+
+    local manifest = io.open(tmp_dir .. "/pack.lua", "w")
+    assert.truthy(manifest)
+    manifest:write([[
+return {
+  id = "cli-pack",
+  name = "CLI Pack",
+  version = "1.0.0",
+  description = "Pack for CLI unit test",
+  definitions = {
+    {
+      id = "cli-pack-ex-1",
+      title = "CLI pack exercise",
+      topic = "cli-pack-topic",
+      evaluation_mode = "outcome",
+      initial_state = { lines = { "one two" }, cursor = { 1, 0 } },
+      target_state = { lines = { "two" }, mode = "n" },
+    },
+  },
+}
+]])
+    manifest:close()
+
+    local store = memory_store(nil)
+    local deps = {
+      create_store = function()
+        return store
+      end,
+    }
+
+    local code_packs, out_packs = cli_runner.run({ "packs", "--pack", tmp_dir }, deps)
+    assert.equal(code_packs, 0)
+    assert.truthy(out_packs:find("cli-pack", 1, true) ~= nil)
+
+    local code_val, out_val = cli_runner.run({ "validate", tmp_dir }, deps)
+    assert.equal(code_val, 0)
+    assert.truthy(out_val:find("cli-pack", 1, true) ~= nil)
+
+    local code_start, _, _, plan = cli_runner.run({ "start", "cli-pack-ex-1", "--pack", tmp_dir }, deps)
+    assert.equal(code_start, 0)
+    assert.equal(plan.target, "cli-pack-ex-1")
+    assert.deep_equal(plan.packs, { tmp_dir })
+
+    os.execute("rm -rf " .. string.format("%q", tmp_dir))
+  end)
 end)

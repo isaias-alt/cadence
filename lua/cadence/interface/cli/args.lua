@@ -7,6 +7,7 @@ local KNOWN_COMMANDS = {
   start = true,
   review = true,
   list = true,
+  packs = true,
   curriculum = true,
   progress = true,
   validate = true,
@@ -46,9 +47,10 @@ function M.usage()
     "",
     "Non-interactive commands:",
     "  list [topic]          List exercises with completion badges",
+    "  packs                 List loaded external exercise packs",
     "  curriculum            Show curriculum topics, prerequisites, and completion",
     "  progress              Show attempt statistics and skill proficiency",
-    "  validate <file...>    Validate custom exercise Lua files",
+    "  validate <path...>    Validate custom exercise files or pack directories",
     "  reset-progress --yes  Delete stored progress history",
     "  help                  Show this help message",
     "  version               Show Cadence CLI version",
@@ -56,9 +58,10 @@ function M.usage()
     "Options:",
     "  --storage <path>      Override progress JSON file path",
     "  --exercises <path>    Load additional custom exercise file (repeatable)",
+    "  --pack <path>         Load an exercise pack directory or pack.lua (repeatable)",
     "  --user-config         Use your Neovim config instead of --clean in interactive mode",
     "  --no-auto-check       Disable debounced hybrid auto-check in interactive mode",
-    "  --json                Output JSON for list, curriculum, progress, and validate",
+    "  --json                Output JSON for list, packs, curriculum, progress, and validate",
     "  -y, --yes             Confirm destructive commands (reset-progress)",
     "  -h, --help            Show help",
     "  -v, --version         Show version",
@@ -70,6 +73,7 @@ function M.parse(argv)
   local flags = {
     storage = nil,
     exercise_files = {},
+    packs = {},
     user_config = false,
     auto_check = true,
     json = false,
@@ -132,6 +136,20 @@ function M.parse(argv)
       end
       table.insert(flags.exercise_files, val)
       i = i + 1
+    elseif not stop_flags and tok == "--pack" then
+      local val = list[i + 1]
+      if not val or val == "" then
+        return false, "option requires a value: --pack"
+      end
+      table.insert(flags.packs, val)
+      i = i + 2
+    elseif not stop_flags and tok:sub(1, 7) == "--pack=" then
+      local val = tok:sub(8)
+      if val == "" then
+        return false, "option requires a value: --pack"
+      end
+      table.insert(flags.packs, val)
+      i = i + 1
     elseif not stop_flags and tok:sub(1, 1) == "-" and tok ~= "-" then
       return false, "unknown option: " .. tok
     else
@@ -185,7 +203,7 @@ function M.parse(argv)
     if #cmd_args == 0 then
       return false, "validate requires at least one exercise file path"
     end
-  elseif command == "review" or command == "curriculum" or command == "progress" or command == "reset-progress" or command == "help" or command == "version" then
+  elseif command == "review" or command == "packs" or command == "curriculum" or command == "progress" or command == "reset-progress" or command == "help" or command == "version" then
     if #cmd_args > 0 then
       return false, command .. " does not accept positional arguments"
     end

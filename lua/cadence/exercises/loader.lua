@@ -214,13 +214,19 @@ function M.load_pack(path, opts)
   local normalized = normalize_dir(path)
   local pack_dir = normalized
   local manifest_path = normalized .. "/pack.lua"
-  if normalized:sub(-9) == "/pack.lua" or normalized == "pack.lua" then
+  local explicit_manifest = normalized:sub(-9) == "/pack.lua" or normalized == "pack.lua"
+  if explicit_manifest then
     manifest_path = normalized
-    pack_dir = normalized:match("^(.*)/pack%.lua$") or "."
+    local matched_dir = normalized:match("^(.*)/pack%.lua$")
+    pack_dir = (matched_dir == "" and "/") or matched_dir or "."
   end
 
   local definitions = {}
   local meta = nil
+
+  if explicit_manifest and not file_exists(manifest_path) then
+    return false, "pack manifest not found: '" .. manifest_path .. "'"
+  end
 
   if file_exists(manifest_path) then
     local chunk, load_err = loadfile(manifest_path)

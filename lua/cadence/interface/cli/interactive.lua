@@ -45,6 +45,7 @@ function M.boot(opts)
     preserve_user_config = plan.user_config == true,
     storage_path = (type(plan.storage) == "string" and plan.storage ~= "") and plan.storage or nil,
     exercise_files = type(plan.exercise_files) == "table" and plan.exercise_files or nil,
+    exercise_packs = type(plan.packs) == "table" and plan.packs or nil,
     auto_check = plan.auto_check ~= false,
     on_hub_close = function()
       if type(on_close) == "function" then

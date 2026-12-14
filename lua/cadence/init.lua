@@ -37,6 +37,22 @@ local auto_watcher = nil
 local hub = nil
 local resume_hub_after_tab = false
 local configured_semantic_mappings = {}
+local configured_pack_paths = {}
+local loaded_packs = {}
+
+local function record_pack_meta_into(list, meta)
+  for i, existing in ipairs(list) do
+    if existing.id == meta.id then
+      list[i] = meta
+      return
+    end
+  end
+  table.insert(list, meta)
+end
+
+local function record_pack_meta(meta)
+  record_pack_meta_into(loaded_packs, meta)
+end
 
 local function build_ignore_keymap_set(keymaps)
   local set = {}
@@ -195,45 +211,58 @@ function M.setup(opts)
   end
 
   local preserve_user_config = opts.preserve_user_config == true
-  local prev_keymaps = configured_keymaps
-  local prev_semantic = configured_semantic_mappings
-
-  stop_auto_watcher()
-  on_hub_close_callback = nil
-  if hub and hub:is_open() then
-    hub:close({ silent = true })
-  end
-  if session and session:status() == "active" then
-    session:cancel()
-  end
-  ui.close_result()
-  resume_hub_after_tab = false
-
-  notify_enabled = opts.notify ~= false
-  ui_enabled = opts.ui ~= false
-  layout_mode = opts.layout == "float" and "float" or "current_window"
-  auto_check_enabled = opts.auto_check ~= false
-  auto_check_debounce_ms = type(opts.auto_check_debounce_ms) == "number" and opts.auto_check_debounce_ms or 200
+  local next_keymaps = {}
   if type(opts.keymaps) == "table" then
-    configured_keymaps = opts.keymaps
+    next_keymaps = opts.keymaps
   elseif preserve_user_config then
-    configured_keymaps = prev_keymaps
-  else
-    configured_keymaps = {}
+    next_keymaps = configured_keymaps
   end
-  on_result_callback = type(opts.on_result) == "function" and opts.on_result or nil
-  on_hub_close_callback = type(opts.on_hub_close) == "function" and opts.on_hub_close or nil
-  registry = registry_mod.new()
+
+  local next_registry = registry_mod.new()
+  local next_loaded_packs = {}
 
   if opts.load_core ~= false then
     local core_ok, core_defs = exercise_loader.load_core()
     if not core_ok then
       return false, core_defs
     end
-    local reg_ok, reg_err = registry:register_many(core_defs)
+    local reg_ok, reg_err = next_registry:register_many(core_defs)
     if not reg_ok then
       return false, reg_err
     end
+  end
+
+  local next_pack_paths = {}
+  local seen_pack_paths = {}
+  if preserve_user_config then
+    for _, p in ipairs(configured_pack_paths or {}) do
+      if not seen_pack_paths[p] then
+        seen_pack_paths[p] = true
+        table.insert(next_pack_paths, p)
+      end
+    end
+  end
+  if type(opts.exercise_packs) == "table" then
+    for _, p in ipairs(opts.exercise_packs) do
+      if not seen_pack_paths[p] then
+        seen_pack_paths[p] = true
+        table.insert(next_pack_paths, p)
+      end
+    end
+  elseif opts.exercise_packs ~= nil then
+    return false, "exercise_packs must be a list of pack paths"
+  end
+
+  for _, pack_path in ipairs(next_pack_paths) do
+    local pack_ok, pack_or_err = exercise_loader.load_pack(pack_path)
+    if not pack_ok then
+      return false, pack_or_err
+    end
+    local reg_ok, reg_err = next_registry:register_many(pack_or_err.definitions, { replace = true })
+    if not reg_ok then
+      return false, reg_err
+    end
+    record_pack_meta_into(next_loaded_packs, pack_or_err.meta)
   end
 
   if type(opts.exercise_files) == "table" then
@@ -242,7 +271,7 @@ function M.setup(opts)
       if not load_ok then
         return false, defs_or_err
       end
-      local reg_ok, reg_err = registry:register_many(defs_or_err, { replace = true })
+      local reg_ok, reg_err = next_registry:register_many(defs_or_err, { replace = true })
       if not reg_ok then
         return false, reg_err
       end
@@ -250,13 +279,13 @@ function M.setup(opts)
   end
 
   if type(opts.exercises) == "table" then
-    local reg_ok, reg_err = registry:register_many(opts.exercises, { replace = true })
+    local reg_ok, reg_err = next_registry:register_many(opts.exercises, { replace = true })
     if not reg_ok then
       return false, reg_err
     end
   end
 
-  local normalized_semantic = preserve_user_config and prev_semantic or {}
+  local next_semantic = preserve_user_config and configured_semantic_mappings or {}
   if opts.semantic_mappings ~= nil then
     if type(opts.semantic_mappings) ~= "table" then
       return false, "semantic_mappings must be a list"
@@ -278,15 +307,38 @@ function M.setup(opts)
     if not valid_sem then
       return false, table.concat(sem_or_errs, "; ")
     end
-    normalized_semantic = sem_or_errs
+    next_semantic = sem_or_errs
   end
 
-  configured_semantic_mappings = normalized_semantic
+  stop_auto_watcher()
+  on_hub_close_callback = nil
+  if hub and hub:is_open() then
+    hub:close({ silent = true })
+  end
+  if session and session:status() == "active" then
+    session:cancel()
+  end
+  ui.close_result()
+  resume_hub_after_tab = false
+
+  notify_enabled = opts.notify ~= false
+  ui_enabled = opts.ui ~= false
+  layout_mode = opts.layout == "float" and "float" or "current_window"
+  auto_check_enabled = opts.auto_check ~= false
+  auto_check_debounce_ms = type(opts.auto_check_debounce_ms) == "number" and opts.auto_check_debounce_ms or 200
+  configured_keymaps = next_keymaps
+  on_result_callback = type(opts.on_result) == "function" and opts.on_result or nil
+  on_hub_close_callback = type(opts.on_hub_close) == "function" and opts.on_hub_close or nil
+  registry = next_registry
+  loaded_packs = next_loaded_packs
+  configured_pack_paths = next_pack_paths
+  configured_semantic_mappings = next_semantic
+
   adapter = adapter_mod.new({
     ignore_keymaps = build_ignore_keymap_set(configured_keymaps),
   })
   session = session_mod.new(adapter, evaluator_mod, {
-    semantic_mappings = normalized_semantic,
+    semantic_mappings = configured_semantic_mappings,
   })
 
   local store = nil
@@ -317,6 +369,49 @@ function M.register_exercise(definition, opts)
     return false, init_err
   end
   return registry:register(definition, opts)
+end
+
+function M.load_pack(path, opts)
+  local ready, init_err = ensure_initialized()
+  if not ready then
+    return false, init_err
+  end
+  local pack_ok, pack_or_err = exercise_loader.load_pack(path, opts)
+  if not pack_ok then
+    return false, pack_or_err
+  end
+  local reg_ok, reg_err = registry:register_many(pack_or_err.definitions, { replace = true })
+  if not reg_ok then
+    return false, reg_err
+  end
+  record_pack_meta(pack_or_err.meta)
+  local tracked = false
+  for _, p in ipairs(configured_pack_paths) do
+    if p == path then
+      tracked = true
+      break
+    end
+  end
+  if not tracked then
+    table.insert(configured_pack_paths, path)
+  end
+  if hub and hub:is_open() and hub:mode() == "menu" then
+    hub:show_menu()
+  end
+  return true, pack_or_err.meta
+end
+
+function M.packs()
+  ensure_initialized()
+  local copy = {}
+  for i, meta in ipairs(loaded_packs) do
+    local item = {}
+    for k, v in pairs(meta) do
+      item[k] = v
+    end
+    copy[i] = item
+  end
+  return copy
 end
 
 function M.list_exercises(filter)
@@ -640,6 +735,8 @@ function M.reset()
   hub = nil
   resume_hub_after_tab = false
   configured_semantic_mappings = {}
+  configured_pack_paths = {}
+  loaded_packs = {}
 end
 
 return M
