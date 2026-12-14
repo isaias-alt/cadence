@@ -1,6 +1,9 @@
+local key_notation = require("cadence.core.key_notation")
+
 local M = {}
 
 local banner_ns = vim.api.nvim_create_namespace("cadence_ui_banner")
+local banner_aug = vim.api.nvim_create_augroup("CadenceUiBanner", { clear = true })
 local result_ns = vim.api.nvim_create_namespace("cadence_ui_result")
 local result_aug = nil
 local result_win = nil
@@ -36,6 +39,27 @@ local function format_target_hint(exercise)
       table.insert(lines, "  ...")
     end
   end
+  if target.fold_closed_at then
+    table.insert(lines, "Fold closed at line " .. tostring(target.fold_closed_at))
+  end
+  if target.fold_open_at then
+    table.insert(lines, "Fold open at line " .. tostring(target.fold_open_at))
+  end
+  if target.window_count then
+    table.insert(lines, "Windows: " .. tostring(target.window_count))
+  end
+  if target.active_window_lines and target.active_window_lines[1] then
+    table.insert(lines, "Active split: " .. target.active_window_lines[1])
+  end
+  if target.active_buffer_lines and target.active_buffer_lines[1] then
+    table.insert(lines, "Active buffer: " .. target.active_buffer_lines[1])
+  end
+  if target.tab_count then
+    table.insert(lines, "Tabs: " .. tostring(target.tab_count))
+  end
+  if target.active_tab_lines and target.active_tab_lines[1] then
+    table.insert(lines, "Active tab: " .. target.active_tab_lines[1])
+  end
   return lines
 end
 
@@ -53,6 +77,7 @@ end
 function M.clear_banner(buf)
   if buf and vim.api.nvim_buf_is_valid(buf) then
     vim.api.nvim_buf_clear_namespace(buf, banner_ns, 0, -1)
+    pcall(vim.api.nvim_clear_autocmds, { group = banner_aug, buffer = buf })
   end
 end
 
@@ -74,6 +99,11 @@ function M.render_banner(buf, info)
 
   for _, hint in ipairs(format_target_hint(ex)) do
     table.insert(virt_lines, { { hint, "Comment" } })
+  end
+
+  local keys_inline = key_notation.format_inline(key_notation.for_exercise(ex, info.revealed_hints))
+  if keys_inline then
+    table.insert(virt_lines, { { "Keys: " .. keys_inline, "DiagnosticInfo" } })
   end
 
   if info.adaptation and info.adaptation.banner_notes and #info.adaptation.banner_notes > 0 then
@@ -112,6 +142,30 @@ function M.render_banner(buf, info)
   vim.api.nvim_buf_set_extmark(buf, banner_ns, 0, 0, {
     virt_lines = virt_lines,
     virt_lines_above = true,
+  })
+
+  local fill = #virt_lines
+  local function apply_topfill(win)
+    if win and vim.api.nvim_win_is_valid(win) then
+      pcall(vim.api.nvim_win_call, win, function()
+        local view = vim.fn.winsaveview()
+        if view.topline == 1 then
+          vim.fn.winrestview({ topline = 1, topfill = fill })
+        end
+      end)
+    end
+  end
+
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    apply_topfill(win)
+  end
+
+  vim.api.nvim_create_autocmd("BufWinEnter", {
+    group = banner_aug,
+    buffer = buf,
+    callback = function()
+      apply_topfill(vim.api.nvim_get_current_win())
+    end,
   })
 end
 

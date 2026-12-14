@@ -4,10 +4,23 @@ local it = runner.it
 local assert = runner.assert
 
 local cadence = require("cadence")
+local ui = require("cadence.interface.neovim.ui")
 
 local function feed(keys)
   local tc = vim.api.nvim_replace_termcodes(keys, true, false, true)
   vim.api.nvim_feedkeys(tc, "mtx", false)
+end
+
+local function read_banner(buf)
+  local marks = vim.api.nvim_buf_get_extmarks(buf, ui.banner_namespace(), 0, -1, { details = true })
+  if #marks == 0 then
+    return "", 0
+  end
+  local out = {}
+  for _, line in ipairs(marks[1][4].virt_lines or {}) do
+    table.insert(out, line[1][1])
+  end
+  return table.concat(out, "\n"), #(marks[1][4].virt_lines or {})
 end
 
 describe("isolated tab page exercises E2E", function()
@@ -63,6 +76,20 @@ describe("isolated tab page exercises E2E", function()
     assert.truthy(cadence.start("tab-navigate-gt"))
     assert.equal(cadence.is_open(), false)
     assert.equal(#vim.api.nvim_list_tabpages(), tabs_before + 2)
+
+    local all_tabs = vim.api.nvim_list_tabpages()
+    for i = tabs_before + 1, #all_tabs do
+      local twin = vim.api.nvim_tabpage_get_win(all_tabs[i])
+      local tbuf = vim.api.nvim_win_get_buf(twin)
+      local text, fill = read_banner(tbuf)
+      assert.truthy(fill >= 5)
+      assert.truthy(text:find("Tabs: 2", 1, true) ~= nil)
+      assert.truthy(text:find("Active tab: second tab", 1, true) ~= nil)
+      local topfill = vim.api.nvim_win_call(twin, function()
+        return vim.fn.winsaveview().topfill
+      end)
+      assert.equal(topfill, fill)
+    end
 
     feed("gt")
     local done = vim.wait(400, function()

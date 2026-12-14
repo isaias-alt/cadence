@@ -1,4 +1,5 @@
 local workspace_mod = require("cadence.interface.neovim.workspace")
+local key_notation = require("cadence.core.key_notation")
 
 local M = {}
 
@@ -231,6 +232,15 @@ function M.new(cadence, hub_opts)
     end
     add_line(lines, hls, "")
 
+    local key_notes = key_notation.for_exercise(ex)
+    if #key_notes > 0 then
+      add_line(lines, hls, "KEYS", "Title")
+      for _, entry in ipairs(key_notes) do
+        add_line(lines, hls, string.format("  %s = %s", entry.token, entry.label), "DiagnosticInfo")
+      end
+      add_line(lines, hls, "")
+    end
+
     add_line(lines, hls, "HISTORY", "Title")
     if stats.attempts == 0 then
       add_line(lines, hls, "  Not attempted yet.", "Comment")
@@ -353,6 +363,11 @@ function M.new(cadence, hub_opts)
       add_line(lines, hls, "Declare them in setup({ semantic_mappings = { ... } }).", "Comment")
     else
       add_line(lines, hls, "No undeclared opaque conflicts on core keys.", "DiagnosticOk")
+    end
+    add_line(lines, hls, "")
+    add_line(lines, hls, "KEY NOTATION", "Title")
+    for _, line in ipairs(key_notation.reference_lines()) do
+      add_line(lines, hls, "  " .. line, "Comment")
     end
     ws:set_right_content(lines, hls, {
       title = "Environment Notes",
@@ -866,6 +881,15 @@ function M.new(cadence, hub_opts)
     end
     if ex.target_state.active_tab_lines then
       add_line(lines, hls, "  Active tab: " .. ex.target_state.active_tab_lines[1], "DiagnosticInfo")
+    end
+
+    local key_notes = key_notation.for_exercise(ex, info.revealed_hints)
+    if #key_notes > 0 then
+      add_line(lines, hls, "")
+      add_line(lines, hls, "KEYS", "Title")
+      for _, entry in ipairs(key_notes) do
+        add_line(lines, hls, string.format("  %s = %s", entry.token, entry.label), "DiagnosticInfo")
+      end
     end
 
     if info.adaptation and info.adaptation.banner_notes and #info.adaptation.banner_notes > 0 then

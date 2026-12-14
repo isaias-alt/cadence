@@ -103,6 +103,22 @@ local function stop_auto_watcher()
   end
 end
 
+local function render_exercise_banners(info)
+  if not adapter or not info then
+    return
+  end
+  local bufs = adapter.exercise_bufs and adapter.exercise_bufs() or {}
+  if #bufs == 0 then
+    local buf = adapter.exercise_buf()
+    if buf then
+      bufs = { buf }
+    end
+  end
+  for _, b in ipairs(bufs) do
+    ui.render_banner(b, info)
+  end
+end
+
 local function start_auto_watcher()
   stop_auto_watcher()
   if not adapter or not session then
@@ -149,6 +165,10 @@ local function ensure_initialized()
     return true
   end
   return M.setup()
+end
+
+function M.is_initialized()
+  return initialized
 end
 
 function M.notifications_enabled()
@@ -502,7 +522,7 @@ function M.start(exercise_or_id)
     if using_hub then
       hub:enter_practice(info_or_err, buf)
     elseif ui_enabled then
-      ui.render_banner(buf, info_or_err)
+      render_exercise_banners(info_or_err)
     end
     start_auto_watcher()
   elseif not ok and resume_hub_after_tab and hub then
@@ -611,7 +631,7 @@ function M.hint()
       if hub and hub:is_open() then
         hub:render_practice_brief(active)
       elseif ui_enabled then
-        ui.render_banner(adapter.exercise_buf(), active)
+        render_exercise_banners(active)
       end
     end
   end

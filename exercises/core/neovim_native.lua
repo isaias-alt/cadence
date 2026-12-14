@@ -134,7 +134,7 @@ return {
   {
     id = "native-loclist-lnext",
     title = "Jump to next location list entry with :lnext",
-    description = "Move to the second window-local location entry on line 3 using :lnext (or :ln).",
+    description = "Move to the second window-local location entry on line 3 using :lnext (or :lne).",
     stage = "native",
     topic = "neovim-native",
     kind = "focused",
@@ -142,7 +142,7 @@ return {
     skills = { "loclist", "ex_commands" },
     hints = {
       "Location lists are window-local counterparts to quickfix.",
-      "Run :lnext (or :ln).",
+      "Run :lnext (or :lne). Note: :ln is :lnoremap, not :lnext.",
     },
     evaluation_mode = "skill",
     initial_state = {
@@ -160,7 +160,7 @@ return {
       mode = "n",
     },
     expected_operations = {
-      { kind = "ex_command", pattern = "^ln" },
+      { kind = "ex_command", pattern = "^lne" },
     },
   },
   {

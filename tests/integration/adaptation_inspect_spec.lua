@@ -71,4 +71,36 @@ describe("adaptation engine and :CadenceInspect E2E", function()
 
     assert.truthy(w_still_present)
   end)
+
+  it("detects Normal-mode <Tab> mappings shadowing <C-i> in jump-forward-ctrl-i and inspect_environment", function()
+    vim.keymap.set("n", "<Tab>", "<Nop>", { desc = "shadow tab" })
+
+    cadence.reset()
+    assert.truthy(cadence.setup({ notify = false, ui = true, persist = false, auto_check = false }))
+
+    local env = cadence.inspect_environment()
+    local saw_ci_conflict = false
+    for _, conflict in ipairs(env.conflicts or {}) do
+      if conflict.lhs == "<C-i>" then
+        saw_ci_conflict = true
+        break
+      end
+    end
+
+    local ok_start, info = cadence.start("jump-forward-ctrl-i")
+    assert.truthy(ok_start)
+    local has_warning = false
+    for _, w in ipairs(info.adaptation.warnings or {}) do
+      if w:find("<C-i>", 1, true) ~= nil then
+        has_warning = true
+        break
+      end
+    end
+
+    assert.truthy(cadence.cancel())
+    vim.keymap.del("n", "<Tab>")
+
+    assert.truthy(saw_ci_conflict)
+    assert.truthy(has_warning)
+  end)
 end)

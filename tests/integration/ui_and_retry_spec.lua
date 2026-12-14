@@ -34,6 +34,7 @@ describe("interface.neovim.ui and retry", function()
     assert.equal(marks[1][2], 0)
     assert.truthy(marks[1][4].virt_lines_above)
     assert.truthy(#marks[1][4].virt_lines >= 3)
+    assert.equal(vim.fn.winsaveview().topfill, #marks[1][4].virt_lines)
     assert.deep_equal(vim.api.nvim_buf_get_lines(ex_buf, 0, -1, false), { "alpha beta gamma" })
     assert.deep_equal(vim.api.nvim_win_get_cursor(0), { 1, 0 })
 
@@ -90,6 +91,35 @@ describe("interface.neovim.ui and retry", function()
     assert.equal(cadence.status(), "active")
     assert.equal(ui.result_win(), nil)
     assert.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), { "alpha beta gamma" })
+    assert.truthy(cadence.cancel())
+  end)
+
+  it("preserves user setup options when plugin/cadence.lua is sourced afterward and restores banner topfill on alternate buffers", function()
+    cadence.reset()
+    assert.truthy(cadence.setup({
+      notify = false,
+      ui = true,
+      persist = false,
+      auto_check = false,
+      keymaps = { check = "<leader>cc" },
+    }))
+    assert.equal(cadence.is_initialized(), true)
+
+    local prev_loaded = vim.g.loaded_cadence
+    vim.g.loaded_cadence = nil
+    dofile("plugin/cadence.lua")
+    vim.g.loaded_cadence = prev_loaded
+
+    assert.equal(cadence.auto_check_enabled(), false)
+    assert.equal(cadence.keymaps().check, "<leader>cc")
+
+    setup_user_buffer()
+    assert.truthy(cadence.start("buf-alternate-ctrl-caret"))
+    feed("<C-^>")
+    local alt_buf = vim.api.nvim_get_current_buf()
+    local alt_marks = vim.api.nvim_buf_get_extmarks(alt_buf, ui.banner_namespace(), 0, -1, { details = true })
+    assert.equal(#alt_marks, 1)
+    assert.equal(vim.fn.winsaveview().topfill, #alt_marks[1][4].virt_lines)
     assert.truthy(cadence.cancel())
   end)
 end)

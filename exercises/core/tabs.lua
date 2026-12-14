@@ -24,7 +24,7 @@ return {
       mode = "n",
     },
     expected_operations = {
-      { kind = "ex_command", pattern = "^tabn" },
+      { kind = "ex_command", pattern = "^tabnew" },
     },
   },
   {

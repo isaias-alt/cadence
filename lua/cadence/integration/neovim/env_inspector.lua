@@ -27,6 +27,8 @@ local CORE_NATIVE_KEYS = {
   { mode = "n", lhs = "m" },
   { mode = "n", lhs = "u" },
   { mode = "n", lhs = "." },
+  { mode = "n", lhs = "<C-o>" },
+  { mode = "n", lhs = "<C-i>" },
 }
 
 local RELEVANT_OPTIONS = {

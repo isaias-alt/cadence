@@ -70,6 +70,7 @@ return {
     hints = {
       "Press G then <C-o> to record and step back in the jump list.",
       "Press <C-i> (or <Tab>) to jump forward to line 3.",
+      "If <C-i> does not move, run :verbose nmap <Tab> (Neovim maps <C-i> and <Tab> to the same key when <Tab> is remapped).",
     },
     evaluation_mode = "workflow",
     initial_state = {
@@ -90,6 +91,7 @@ return {
     relevant_keys = {
       { mode = "n", lhs = "G" },
       { mode = "n", lhs = "<C-o>" },
+      { mode = "n", lhs = "<C-i>" },
     },
   },
   {

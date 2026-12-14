@@ -4,10 +4,23 @@ local it = runner.it
 local assert = runner.assert
 
 local cadence = require("cadence")
+local ui = require("cadence.interface.neovim.ui")
 
 local function feed(keys)
   local tc = vim.api.nvim_replace_termcodes(keys, true, false, true)
   vim.api.nvim_feedkeys(tc, "mtx", false)
+end
+
+local function read_banner_text(buf)
+  local marks = vim.api.nvim_buf_get_extmarks(buf, ui.banner_namespace(), 0, -1, { details = true })
+  if #marks == 0 then
+    return "", 0
+  end
+  local out = {}
+  for _, line in ipairs(marks[1][4].virt_lines or {}) do
+    table.insert(out, line[1][1])
+  end
+  return table.concat(out, "\n"), #(marks[1][4].virt_lines or {})
 end
 
 describe("Stage 1 Block D isolated tab window exercises E2E", function()
@@ -33,6 +46,12 @@ describe("Stage 1 Block D isolated tab window exercises E2E", function()
     assert.truthy(cadence.start("win-vsplit"))
     assert.not_equal(vim.api.nvim_get_current_tabpage(), orig_tab)
 
+    local vsplit_text, vsplit_fill = read_banner_text(vim.api.nvim_get_current_buf())
+    assert.truthy(vsplit_fill >= 5)
+    assert.equal(vim.fn.winsaveview().topfill, vsplit_fill)
+    assert.truthy(vsplit_text:find("Windows: 2", 1, true) ~= nil)
+    assert.truthy(vsplit_text:find("<C-w> = Ctrl + w", 1, true) ~= nil)
+
     feed("<C-w>v")
     local done_v = vim.wait(400, function()
       return cadence.hub_mode() == "result"
@@ -43,6 +62,16 @@ describe("Stage 1 Block D isolated tab window exercises E2E", function()
     assert.equal(#vim.api.nvim_list_tabpages(), tabs_before)
 
     assert.truthy(cadence.start("win-navigate-right"))
+    for _, tab_win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      local wbuf = vim.api.nvim_win_get_buf(tab_win)
+      local wtext, wfill = read_banner_text(wbuf)
+      assert.truthy(wfill >= 5)
+      assert.truthy(wtext:find("Active split: right pane", 1, true) ~= nil)
+      local wtopfill = vim.api.nvim_win_call(tab_win, function()
+        return vim.fn.winsaveview().topfill
+      end)
+      assert.equal(wtopfill, wfill)
+    end
     feed("<C-w>l")
     local done_l = vim.wait(400, function()
       return cadence.hub_mode() == "result"
