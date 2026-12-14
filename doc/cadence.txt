@@ -9,13 +9,14 @@ CONTENTS                                                    *cadence-contents*
 
     1. Introduction ..................................... |cadence-intro|
     2. Quick Start ...................................... |cadence-quickstart|
-    3. Workspace Shortcuts .............................. |cadence-workspace|
-    4. Commands ......................................... |cadence-commands|
-    5. Configuration .................................... |cadence-config|
-    6. Standalone CLI ................................... |cadence-cli|
-    7. Exercise Packs ................................... |cadence-packs|
-    8. Custom Exercises ................................. |cadence-custom|
-    9. Healthcheck ...................................... |cadence-health|
+    3. Key Notation ..................................... |cadence-keys|
+    4. Workspace Shortcuts .............................. |cadence-workspace|
+    5. Commands ......................................... |cadence-commands|
+    6. Configuration .................................... |cadence-config|
+    7. Standalone CLI ................................... |cadence-cli|
+    8. Exercise Packs ................................... |cadence-packs|
+    9. Custom Exercises ................................. |cadence-custom|
+   10. Healthcheck ...................................... |cadence-health|
 
 ==============================================================================
 1. INTRODUCTION                                                *cadence-intro*
@@ -53,7 +54,25 @@ auto-check evaluates automatically after ~200ms, or submit anytime with
 `:CadenceCheck`.
 
 ==============================================================================
-3. WORKSPACE SHORTCUTS                                     *cadence-workspace*
+3. KEY NOTATION                                                 *cadence-keys*
+
+Cadence uses standard Vim key notation in exercise prompts and hints:
+
+  `<C-key>`            Ctrl + key (e.g. `<C-w>` = Ctrl+w, `<C-v>` = Ctrl+v)
+  `<S-key>`            Shift + key (e.g. `<S-Tab>` = Shift+Tab)
+  `<A-key>`/`<M-key>`  Alt / Meta + key
+  `<CR>`               Enter / Return
+  `<Esc>`              Escape
+  `<Tab>`              Tab
+  `<BS>`               Backspace
+  `<Space>`            Spacebar
+
+Note: In most terminals and Neovim configs, `<C-i>` and `<Tab>` share the same
+keycode. If `<C-i>` does not jump forward in exercises, inspect your mappings
+with `:verbose nmap <Tab>` or `:CadenceInspect`.
+
+==============================================================================
+4. WORKSPACE SHORTCUTS                                     *cadence-workspace*
 
 Local one-key shortcuts apply only inside Cadence's read-only Menu and Result
 panes (never inside your files or globally):
@@ -75,7 +94,7 @@ Result view:
   `q` / `<Esc>`        Close Cadence
 
 ==============================================================================
-4. COMMANDS                                                 *cadence-commands*
+5. COMMANDS                                                 *cadence-commands*
 
                                                                     *:Cadence*
 :Cadence [tab]
@@ -147,7 +166,7 @@ Result view:
     Close the standalone evaluation result floating window.
 
 ==============================================================================
-5. CONFIGURATION                                              *cadence-config*
+6. CONFIGURATION                                              *cadence-config*
 
 `plugin/cadence.lua` initializes Cadence with defaults on Neovim >= 0.12.
 Customize options by calling `require("cadence").setup({...})`: >lua
@@ -185,7 +204,7 @@ Key options:
   that Neovim cannot semantically introspect automatically.
 
 ==============================================================================
-6. STANDALONE CLI                                                *cadence-cli*
+7. STANDALONE CLI                                                *cadence-cli*
 
 `bin/cadence` provides a standalone terminal interface sharing the same core
 engine, built-in exercises, and `progress.json` store.
@@ -218,7 +237,7 @@ Common flags:
   `-y`, `--yes`          Confirm destructive commands
 
 ==============================================================================
-7. EXERCISE PACKS                                              *cadence-packs*
+8. EXERCISE PACKS                                              *cadence-packs*
 
 An exercise pack is a directory containing either plain `*.lua` exercise files
 or a `pack.lua` manifest: >lua
@@ -241,7 +260,7 @@ absolute paths are rejected). Duplicate exercise IDs within a pack are
 rejected at load and validation time.
 
 ==============================================================================
-8. CUSTOM EXERCISES                                           *cadence-custom*
+9. CUSTOM EXERCISES                                           *cadence-custom*
 
 A custom exercise file returns a single exercise table or a list of tables: >lua
 
@@ -270,7 +289,7 @@ A custom exercise file returns a single exercise table or a list of tables: >lua
 Supported `evaluation_mode` values: `"outcome"`, `"skill"`, `"workflow"`.
 
 ==============================================================================
-9. HEALTHCHECK                                                *cadence-health*
+10. HEALTHCHECK                                               *cadence-health*
 
 Run Neovim's built-in healthcheck for Cadence: >vim
 

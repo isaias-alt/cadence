@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a broken exercise, UI glitch, evaluation issue, or CLI error
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please verify you are running **Neovim >= 0.12** and include `:checkhealth cadence` output when possible.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear summary of the problem and which exercise ID or command was affected.
+      placeholder: "Example: In jump-forward-ctrl-i, pressing <C-i> did not move the cursor."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps or keys pressed to trigger the bug.
+      placeholder: |
+        1. Open :Cadence
+        2. Start exercise <id>
+        3. Press <keys>
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: Neovim version (`nvim --version | head -n 1`), OS, terminal, and plugin manager/distro.
+      placeholder: "NVIM v0.12.4, macOS, Ghostty, LazyVim"
+    validations:
+      required: true
+  - type: textarea
+    id: health
+    attributes:
+      label: ":checkhealth cadence / :CadenceInspect output"
+      description: Paste relevant output (especially if keymap conflicts may be involved).
+      render: text

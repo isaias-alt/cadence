@@ -6,20 +6,27 @@ Cadence trains editing fluency through isolated interactive exercises, multi-sig
 
 ## Installation
 
-### `lazy.nvim`
+### `lazy.nvim` / LazyVim
 
 ```lua
-{
+return {
   "isaias-alt/cadence",
-  cmd = { "Cadence", "CadenceStart", "CadencePick", "CadenceReview" },
   opts = {},
 }
 ```
+
+For LazyVim, place this snippet in `lua/plugins/cadence.lua`. To lazy-load on specific commands, add `cmd = { "Cadence", "CadenceStart", "CadencePick", "CadenceReview" }` (note that `:checkhealth cadence` requires the plugin to be loaded).
 
 ### Native `vim.pack` (Neovim >= 0.12)
 
 ```lua
 vim.pack.add({ "https://github.com/isaias-alt/cadence" })
+
+-- Optional: customize defaults
+require("cadence").setup({
+  -- layout = "float",
+  -- auto_check = true,
+})
 ```
 
 ### Standalone CLI
@@ -46,25 +53,32 @@ Run Cadence directly from any terminal (requires **Neovim >= 0.12**; optionally 
 
 ### Inside Neovim
 
-1. Launch Neovim with Cadence on `runtimepath`:
-
-```bash
-# With your existing config (safe with plugin managers like lazy.nvim that reset rtp):
-nvim -c "set rtp+=. | runtime plugin/cadence.lua"
-
-# Or clean without plugins:
-nvim --clean --cmd "set rtp+=."
-```
-
-2. Open the interactive dual-pane workspace:
+1. Open the interactive dual-pane workspace from any Neovim session:
 
 ```vim
 :Cadence
 ```
 
-3. Navigate exercises with `j`/`k`, inspect live previews on the right pane, and press `<CR>` to start. When you reach the target state in Normal mode, hybrid auto-check evaluates automatically after a short debounce (~200ms), or submit anytime with `:CadenceCheck`.
+2. Navigate exercises with `j`/`k`, inspect live previews on the right pane, and press `<CR>` to start. When you reach the target state in Normal mode, hybrid auto-check evaluates automatically after a short debounce (~200ms), or submit anytime with `:CadenceCheck`.
 
 Built-in curriculum includes **77 interactive exercises across 23 topics**: basic/word/line/document/character navigation, operators (`d`/`c`/`y`/`gU`/`>>`), text objects (`iw`/`i"`/`a(`/`i{`/`it`/`ip`), insert entries, visual editing (character, line, and Visual Block `<C-v>`), search, replacement, registers, repeat/undo/redo (`u`, `<C-r>`, `.`), marks/jumps/change list (`'a`, `<C-o>`, `<C-i>`, `g;`), Ex commands (`:sort`, `:g`, `:join`, `:normal`, `:move`, `:copy`), Neovim native folds/quickfix/location list/diagnostics/alternate buffers/splits/tabs (window and tab exercises run inside isolated scratch tabs), multi-concept challenges, and optional macros.
+
+## Key notation
+
+Exercises and workspace hints use standard Vim key notation:
+
+| Notation | Meaning | Example |
+| --- | --- | --- |
+| `<C-key>` | `Ctrl` + key | `<C-w>` = `Ctrl + w`, `<C-o>` = `Ctrl + o`, `<C-v>` = `Ctrl + v` |
+| `<S-key>` | `Shift` + key | `<S-Tab>` = `Shift + Tab` |
+| `<A-key>` / `<M-key>` | `Alt` / `Meta` + key | `<A-j>` = `Alt + j` |
+| `<CR>` | `Enter` / `Return` | Start exercise or confirm Ex command |
+| `<Esc>` | `Escape` | Return to Normal mode |
+| `<Tab>` | `Tab` | Cycle workspace tabs |
+| `<BS>` | `Backspace` | Return to menu from Result view |
+| `<Space>` | `Space` | Spacebar |
+
+> Note: In most terminals and Neovim configs, `<C-i>` and `<Tab>` share the same keycode (`0x09`). If `<C-i>` does not jump forward during exercises, check `:verbose nmap <Tab>` or `:CadenceInspect`.
 
 ## Standalone CLI
 
@@ -228,6 +242,12 @@ nvim -l tests/run_unit.lua
 nvim --headless --clean -u NONE -l tests/run_integration.lua
 ```
 
+To try a local checkout inside Neovim without installing:
+
+```bash
+nvim -c "set rtp+=. | runtime plugin/cadence.lua"
+```
+
 - `tests/run_unit.lua` runs core and evaluation tests with `_G.vim = nil` to enforce Neovim independence.
 - `tests/run_integration.lua` verifies Neovim 0.12 observation APIs, dual-pane floating workspace, hybrid auto-check, buffer/state restoration, keymap compatibility, storage, and end-to-end flows.
 
@@ -240,6 +260,10 @@ nvim --headless --clean -u NONE -l tests/run_integration.lua
 - [Architecture](docs/ARCHITECTURE.md)
 - [Evaluation](docs/EVALUATION.md)
 - [Development Guidelines](AGENTS.md)
+
+## Contributing
+
+Contributions (bug fixes, new exercises, packs, and docs) are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, architecture constraints, validation commands, and pull request guidelines.
 
 ## License
 

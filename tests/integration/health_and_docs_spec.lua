@@ -67,6 +67,7 @@ describe("healthcheck and vimdoc helptags", function()
     for _, tag in ipairs({
       "cadence.txt",
       "cadence",
+      "cadence-keys",
       "cadence-commands",
       "cadence-config",
       "cadence-cli",

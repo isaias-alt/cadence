@@ -1,0 +1,41 @@
+name: Exercise proposal
+description: Suggest a new built-in exercise, topic, or exercise pack idea
+title: "exercise: "
+labels: ["enhancement", "curriculum"]
+body:
+  - type: input
+    id: topic
+    attributes:
+      label: Topic or skill
+      description: Existing topic (e.g. text-objects, ex-commands, challenges) or proposed topic name.
+      placeholder: "text-objects"
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Learning objective
+      description: What native Vim/Neovim motion, operator, or workflow does this exercise train?
+    validations:
+      required: true
+  - type: textarea
+    id: states
+    attributes:
+      label: Initial state, target state, and expected keys
+      description: Concrete example lines, cursor positions, and expected motion/command sequence.
+      placeholder: |
+        Initial: "foo(bar, baz)" at (1, 4)
+        Target: "foo()"
+        Expected: ci( or di(
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Evaluation mode
+      options:
+        - skill
+        - workflow
+        - outcome
+    validations:
+      required: true
